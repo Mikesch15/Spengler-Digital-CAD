@@ -40,7 +40,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from "three-bvh-csg";
 import { berechne, kontur, polylinie, grenzen, versatzLinie } from "../kern/geometrie.js";
 import { VORLAGEN, VORLAGE, standardwerte, freiesProfil, profilErweitern, alsZeilen } from "../kern/profile.js";
-import { qVon, schenkelLinien, ecklinie, steckVersatz, gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume } from "../kern/profilGehrung.js";
+import { blechQuerschnitt } from "../kern/cad/blech.js";
+import { qVon, schenkelLinien, ecklinie, steckVersatz, gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume, gehrungHalbraum, gehrungSchnittEbene } from "../kern/profilGehrung.js";
 import { abweichungen, aktualisiereAusMessung } from "../kern/generator/index.js";
 import { ausAppZeile, status as impStatus } from "../kern/austausch.js";
 import { grundrissSvg } from "./grundrissansicht.js";
@@ -2596,7 +2597,9 @@ function profilDialog(f) {
     ...zweiFeld(f, "laenge"),
     { id: "gehrStart", label: "Gehrung Anfang", optionen: GEHRUNG_OPT, wert: f.gehrung?.start ? (f.gehrung.start.innen ? "innen" : "aussen") : "" },
     { id: "gehrEnde", label: "Gehrung Ende", optionen: GEHRUNG_OPT, wert: f.gehrung?.ende ? (f.gehrung.ende.innen ? "innen" : "aussen") : "" },
-    ...(f.gehrung?.start || f.gehrung?.ende ? [{ id: "gehrWinkel", label: "Gehrungswinkel (Schnitt zur Querschnittsebene)", einheit: "°", wert: f.gehrung.winkel ?? 45 }, { id: "gehrAchse", label: "Gehrung an Schenkel Nr.", wert: (f.gehrung.achse ?? 1) + 1 }] : []),
+    ...(f.gehrung?.start || f.gehrung?.ende ? [{ id: "gehrWinkel", label: "Gehrungswinkel (Schnitt zur Querschnittsebene)", einheit: "°", wert: f.gehrung.winkel ?? 45 },
+      { id: "laschenSeite", label: "Lasche am Gehrungsschnitt (gekröpft, innen)", optionen: [["", "keine"], ["start", "am Gehrungsende «Anfang»"], ["ende", "am Gehrungsende «Ende»"], ["beide", "an beiden"]], wert: f.gehrung.lasche ? (f.gehrung.lasche.start && f.gehrung.lasche.ende ? "beide" : f.gehrung.lasche.start ? "start" : "ende") : "" },
+      ...(f.gehrung.lasche ? [{ id: "laschenLaenge", label: "Lasche: Überlappung", einheit: "mm", wert: f.gehrung.lasche.laenge ?? 15 }] : []), { id: "gehrAchse", label: "Gehrung an Schenkel Nr.", wert: (f.gehrung.achse ?? 1) + 1 }] : []),
     { id: "steckSeite", label: "Konisches Steckende (Stoss)", optionen: [["", "keines"], ["ende", "am Stückende"], ["start", "am Stückanfang"]], wert: f.steck?.seite ?? "" },
     ...(f.steck ? [{ id: "steckLaenge", label: "Überlappung am Stoss", einheit: "mm", wert: f.steck.laenge }, { id: "steckDA", label: "Mass A am engen Ende kürzer um", einheit: "mm", wert: f.steck.dA ?? 0 }] : []),
     ...bisFelder(f),
@@ -2605,10 +2608,11 @@ function profilDialog(f) {
     { id: "ebene", label: "Querschnitt in", wahl: "ebene", optionen: ebenenOpt(f, f.ebene), wert: f.ebene },
   ];
   const setze = (f, w) => {
-    const { eigene, gehrStart, gehrEnde, gehrAchse, gehrWinkel, steckSeite, steckLaenge, steckDA, ...rest } = w;
+    const { eigene, gehrStart, gehrEnde, gehrAchse, gehrWinkel, laschenSeite, laschenLaenge, steckSeite, steckLaenge, steckDA, ...rest } = w;
     Object.assign(f, rest, { name: w.name.trim() || f.name, start: Number.isFinite(w.start) ? w.start : 0 });
     if (gehrStart || gehrEnde) f.gehrung = { ...(f.gehrung || {}), winkel: Number.isFinite(gehrWinkel) && gehrWinkel > 0 && gehrWinkel < 89.5 ? gehrWinkel : (f.gehrung?.winkel ?? 45), achse: Number.isFinite(gehrAchse) && gehrAchse >= 1 ? Math.round(gehrAchse) - 1 : (f.gehrung?.achse ?? 1), start: gehrStart ? { innen: gehrStart === "innen" } : null, ende: gehrEnde ? { innen: gehrEnde === "innen" } : null };
     else delete f.gehrung;
+    if (f.gehrung) { if (laschenSeite) f.gehrung.lasche = { ...(laschenSeite !== "ende" ? { start: true } : {}), ...(laschenSeite !== "start" ? { ende: true } : {}), laenge: Number.isFinite(laschenLaenge) && laschenLaenge > 0 ? laschenLaenge : (f.gehrung.lasche?.laenge ?? 15) }; else delete f.gehrung.lasche; }
     if (steckSeite) f.steck = { achse: 1, ...(f.steck || {}), seite: steckSeite, laenge: Number.isFinite(steckLaenge) && steckLaenge > 0 ? steckLaenge : (f.steck?.laenge ?? 70), dA: Number.isFinite(steckDA) && steckDA >= 0 ? steckDA : (f.steck?.dA ?? 2) }; else delete f.steck;
     if (eigene !== "" && eigene != null && einst.vorlagen[+eigene]) { // Schenkel aus der eigenen Vorlage übernehmen
       const v = einst.vorlagen[+eigene];
@@ -7720,6 +7724,25 @@ async function exaktKoerper(f) {
     const zw = zweiseitig(f, "laenge", "laenge2"), z0 = -rueckVersatz(zw.richtung, zw.tiefe);
     for (const h of gehrungHalbraeume({ res: f._res, gehrung: f.gehrung, ebene: f._kernLage.ebene, versatz: f._kernLage.versatz, zStart: z0, zEnde: z0 + zw.tiefe })) id = (await kern().ausfuehren({ op: "halbraum", ziel: id, ...h })).id;
     soll.volumen = null;
+    // Lasche (Überlappung wie im Naht-Werkzeug): hinter dem Gehrungsschnitt läuft das zuerst montierte Stück gekröpft (nach innen versetzt) 15 mm weiter.
+    // Aufbau: Querschnittsfläche in der Schnittebene P, gesweept (1) schräg nach innen (Kröpfung, 45°) und (2) gerade weiter (Zugabe).
+    for (const ende of ["start", "ende"]) if (f.gehrung.lasche?.[ende] && f.gehrung[ende]) {
+      const E = f._kernLage.ebene, vzf = f._kernLage.versatz, sg = ende === "ende" ? 1 : -1, zc = ende === "ende" ? z0 + zw.tiefe : z0, ue = f.gehrung.lasche.laenge ?? 15;
+      const ach = gehrungAchse(f._res, f.gehrung.achse ?? 1), vz = gehrungVz(ach, ende, !!f.gehrung[ende].innen), P = gehrungSchnittEbene(ach, vz, f.gehrung.winkel ?? 45, zc, vzf);
+      const v = steckVersatz(f._res, f._res, m.t, f.gehrung.achse ?? 1, 0.1, 1), vl = Math.hypot(...v), kl = Math.max(0.5, vl);
+      const wl = (a3) => [0, 1, 2].map((i) => E.u[i] * a3[0] + E.v[i] * a3[1] + E.n[i] * a3[2]), wp = (a3) => wl(a3).map((x, i) => x + E.o[i]);
+      const q = blechQuerschnitt(f._res, m.t).profil, tr = (pt) => P.abb(pt[0] + vzf[0], pt[1] + vzf[1]), profil = { start: tr(q.start), segmente: q.segmente.map((sgm) => ({ bis: tr(sgm.bis), ...(sgm.bogenMitte ? { bogenMitte: tr(sgm.bogenMitte) } : {}) })) };
+      const ebP = (versch) => ({ ursprung: wp([P.ursprung[0] + versch[0], P.ursprung[1] + versch[1], P.ursprung[2] + versch[2]]), x: wl(P.e1), n: wl(P.n) });
+      const jog = [v[0], v[1], sg * kl], vn = Math.hypot(...jog), sw = async (versch, richtungLokal, laengeSeg) => {   // Sweep entlang einer Geraden in der Ebene (Weg x = Gehrungsachse-Ebene)
+        const dir3 = wl(richtungLokal.map((x) => x / Math.hypot(...richtungLokal))), ex = dir3, run = wl([0, 0, 1]), ey = Math.abs(ex[0] * run[0] + ex[1] * run[1] + ex[2] * run[2]) < 0.99 ? run : wl([1, 0, 0]);
+        const O = ebP(versch).ursprung;   // Pfadebene: x = Pfadrichtung, y = senkrecht dazu (in der Ebene aus Pfad und Laufrichtung)
+        const nrm = (a3) => { const l = Math.hypot(...a3); return a3.map((x) => x / l); }, ezN = nrm([ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]]);
+        const px = ex, py = nrm([ezN[1] * px[2] - ezN[2] * px[1], ezN[2] * px[0] - ezN[0] * px[2], ezN[0] * px[1] - ezN[1] * px[0]]);
+        return (await kern().ausfuehren({ op: "sweep", pfad: { start: [0, 0], segmente: [{ bis: [laengeSeg, 0] }] }, ebene: { ursprung: O, x: px, n: ezN }, profil, profilEbene: ebP(versch) })).id;
+      };
+      const t1 = await sw([0, 0, 0], jog, vn), t2 = await sw(jog, [0, 0, sg], ue);
+      for (const k2 of [t1, t2]) id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b: k2 })).id;
+    }
   }
   return { id, soll, m };
 }

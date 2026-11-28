@@ -36,17 +36,16 @@ export function halbraumLokal(achse, ende, vz, winkel, zEnde, versatz = [0, 0]) 
 
 // Alle Halbräume eines Bauteils in Weltlage: gehrung = { achse: k, winkel?, start?: {innen}, ende?: {innen} }
 // ebene {o,u,v,n}; zStart/zEnde = Lage der Boden-/Deckfläche der Extrusion entlang n
+export function gehrungHalbraum({ res, gehrung, ende, ebene, versatz = [0, 0], z }) {
+  const achse = gehrungAchse(res, gehrung.achse ?? 1); if (!achse) throw new Error("Gehrung: Schenkel der Achse nicht gefunden");
+  const e = gehrung[ende]; if (!e) return null;
+  const h = halbraumLokal(achse, ende, vorzeichen(achse, ende, !!e.innen), gehrung.winkel ?? 45, z, versatz);
+  const wl = (a) => [0, 1, 2].map((i) => ebene.u[i] * a[0] + ebene.v[i] * a[1] + ebene.n[i] * a[2]);
+  return { punkt: wl(h.punkt).map((x, i) => x + ebene.o[i]), normale: wl(h.normale) };
+}
 export function gehrungHalbraeume({ res, gehrung, ebene, versatz = [0, 0], zStart, zEnde }) {
   if (!gehrung) return [];
-  const achse = gehrungAchse(res, gehrung.achse ?? 1); if (!achse) throw new Error("Gehrung: Schenkel der Achse nicht gefunden");
-  const w = gehrung.winkel ?? 45, out = [];
-  for (const [ende, zz] of [["start", zStart], ["ende", zEnde]]) {
-    const e = gehrung[ende]; if (!e) continue;
-    const h = halbraumLokal(achse, ende, vorzeichen(achse, ende, !!e.innen), w, zz, versatz);
-    const wl = (a) => [0, 1, 2].map((i) => ebene.u[i] * a[0] + ebene.v[i] * a[1] + ebene.n[i] * a[2]);
-    out.push({ punkt: wl(h.punkt).map((x, i) => x + ebene.o[i]), normale: wl(h.normale) });
-  }
-  return out;
+  return [["start", zStart], ["ende", zEnde]].map(([ende, z]) => gehrungHalbraum({ res, gehrung, ende, ebene, versatz, z })).filter(Boolean);
 }
 
 // Ecklinie = Schnittpunkt der Geraden der Schenkel k und k+1 im Querschnitt (Fallback: Ende des Schenkels k)
@@ -85,4 +84,16 @@ export function steckVersatz(res, res2, t, k = 1, spiel = 0.1, anteil = 1) {
   const mische = (Q) => (anteil >= 1 || Q.length !== P1.length ? Q : Q.map((q, i) => [P1[i][0] + (q[0] - P1[i][0]) * anteil, P1[i][1] + (q[1] - P1[i][1]) * anteil]));
   let s = 0; for (; s <= 10 * t; s += 0.02) { if (!polygoneUeberlappen(P1, mische(polyVon(res2, [-Vp[0] + dir[0] * s, -Vp[1] + dir[1] * s])))) break; }
   return [dir[0] * (s + spiel), dir[1] * (s + spiel)];
+}
+
+// Querschnitt in der Schnittebene der Gehrung (Ebene P): jeder Punkt (u, v) des Querschnitts liegt bei z = zc + vz·tan(w)·q(u, v). In der Ebene
+// P (Basis e1 = Achsrichtung, e2 = senkrecht dazu geneigt) hat er die 2D-Koordinaten (a, q·sqrt(1 + s²)), s = vz·tan(w).
+// Rückgabe: Abbildung f(u, v) → [a, b] und die Ebene P in lokalen Koordinaten (Ursprung p, Richtungen e1, e2, Normale).
+export function gehrungSchnittEbene(achse, vz, winkel, zc, versatz = [0, 0]) {
+  const s = vz * Math.tan((winkel * Math.PI) / 180), k = Math.sqrt(1 + s * s), d = achse.dir, perp = [-d[1], d[0]];
+  const p = [achse.p[0] + versatz[0], achse.p[1] + versatz[1]];
+  const abb = (u, v) => [d[0] * (u - p[0]) + d[1] * (v - p[1]), (d[0] * (v - p[1]) - d[1] * (u - p[0])) * k];
+  const e1 = [d[0], d[1], 0], e2 = [perp[0] / k, perp[1] / k, s / k];
+  const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  return { abb, ursprung: [p[0], p[1], zc], e1, e2, n };
 }

@@ -26,6 +26,10 @@ export function erzeuge(umschlag, opt = {}) {
     const v = plan[i - 1]; if (v && v.ueberlappung > 0 && c.enge_seite === "links") return { seite: "start", laenge: v.ueberlappung, dA };
     return null;
   };
+  // Lasche an jeder Gehrungsecke (Überlappung wie im Naht-Werkzeug, gekröpft, 15 mm, innen am Nachbarblech) am zuerst montierten Stück:
+  // Montage von links = Stück vor der Ecke (Stückende), von rechts = Stück nach der Ecke (Stückanfang).
+  const laschen = new Map(), LASCHE = 15;
+  plan.forEach((s, i) => { if (s.eckeEnde && c.stuecke[i].gehrung_rechts && plan[i + 1]?.eckeStart) { if (c.montage === "links") laschen.set(i, { ...(laschen.get(i) || {}), start: true }); else laschen.set(i + 1, { ...(laschen.get(i + 1) || {}), ende: true }); } });
   const teile = plan.map((s, i) => {
     const st = c.stuecke[i], gehr = {}, steck = steckVon(i);
     // Gehrung rechts = Stückende in Laufrichtung (Ebene liegt dort: z = 0 → "start"); links = Stückanfang (z = Länge → "ende")
@@ -34,9 +38,9 @@ export function erzeuge(umschlag, opt = {}) {
       if (!ecke) { warn.push(`Stück ${i + 1}: Gehrung ohne Ecke im Grundriss (Winkel 0°) – gerader Schnitt.`); continue; }
       gehr[seite] = { innen: ecke.typ === "innen" }; gehr.winkel = ecke.halb;
     }
-    const gehrung = gehr.start || gehr.ende ? { achse: 1, winkel: gehr.winkel ?? 45, start: gehr.start ?? null, ende: gehr.ende ?? null } : null;
+    const gehrung = gehr.start || gehr.ende ? { achse: 1, winkel: gehr.winkel ?? 45, start: gehr.start ?? null, ende: gehr.ende ?? null, ...(laschen.get(i) ? { lasche: { ...laschen.get(i), laenge: LASCHE } } : {}) } : null;
     const art = (e) => (e ? (e.typ === "innen" ? "Innenecke" : "Aussenecke") : "");
-    const notiz = gehrung ? `Gehrung ${gehrung.winkel}°: ${[st.gehrung_links && s.eckeStart ? "Anfang " + art(s.eckeStart) : "", st.gehrung_rechts && s.eckeEnde ? "Ende " + art(s.eckeEnde) : ""].filter(Boolean).join(", ")} (aus dem Grundriss der Massaufnahme).` : "";
+    const notiz = gehrung ? `Gehrung ${gehrung.winkel}°: ${[st.gehrung_links && s.eckeStart ? "Anfang " + art(s.eckeStart) : "", st.gehrung_rechts && s.eckeEnde ? "Ende " + art(s.eckeEnde) : ""].filter(Boolean).join(", ")} (aus dem Grundriss der Massaufnahme).${gehrung?.lasche ? ` Lasche ${LASCHE} mm gekröpft am ${gehrung.lasche.start ? "Ende" : "Anfang"} (zuerst montiert, innen am Nachbarblech).` : ""}` : "";
     const steckNotiz = steck ? `Konisch verjüngt zum ${steck.seite === "ende" ? "Stückende" : "Stückanfang"} (Mass A − ${steck.dA} mm, nach innen versetzt): steckt auf ${steck.laenge} mm Länge ins Nachbarstück.` : "";
     return {
       name: `${basis} ${i + 1}/${n} · ${s.laenge} mm`, blattname: `${basis} · ${s.laenge} mm${gehrung ? " · Gehrung" : ""}${steck ? " · Steckende " + (steck.seite === "ende" ? "hinten" : "vorn") : ""}`, komponente: `${basis} (Massaufnahme ${umschlag.quelle.id})`,
