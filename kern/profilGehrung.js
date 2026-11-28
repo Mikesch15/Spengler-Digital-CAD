@@ -74,12 +74,15 @@ export function polygoneUeberlappen(A, B) {
   for (let i = 0; i < A.length; i++) for (let j = 0; j < B.length; j++) if (kreuzen(A[i], A[(i + 1) % A.length], B[j], B[(j + 1) % B.length])) return true;
   return imPolygon(B, ...A[0]) || imPolygon(A, ...B[0]);
 }
-export function steckVersatz(res, res2, t, k = 1, spiel = 0.1) {
+// anteil: Stelle des Stückes (0 = breites Ende, 1 = enges Ende), an der das Stück den Nachbarn erst verlässt (Beginn der Überlappung); der Querschnitt dort ist
+// die lineare Mischung aus breitem und engem Querschnitt (konisches Stück). anteil = 1: Steckteil mit konstantem engen Querschnitt.
+export function steckVersatz(res, res2, t, k = 1, spiel = 0.1, anteil = 1) {
   const a = gehrungAchse(res, k), l = schenkelLinien(res), b = l[k + 1]; if (!a || !b) return [0, 0];
   const nrm = (p) => { const d = [p.p2[0] - p.p1[0], p.p2[1] - p.p1[1]], n = Math.hypot(...d); return [(-d[1] / n) * a.rest, (d[0] / n) * a.rest]; };
   const na = nrm(l[k]), nb = nrm(b), bis = [na[0] + nb[0], na[1] + nb[1]], bl = Math.hypot(...bis); if (bl < 1e-9) return [0, 0];
   const dir = [bis[0] / bl, bis[1] / bl], Vm = ecklinie(res, k), Vp = ecklinie(res2, k);
   const polyVon = (r, d) => profilPolygon(verschiebeProfil(blechQuerschnitt(r, t).profil, d[0], d[1]), 24), P1 = polyVon(res, [-Vm[0], -Vm[1]]);
-  let s = 0; for (; s <= 10 * t; s += 0.02) { if (!polygoneUeberlappen(P1, polyVon(res2, [-Vp[0] + dir[0] * s, -Vp[1] + dir[1] * s]))) break; }
+  const mische = (Q) => (anteil >= 1 || Q.length !== P1.length ? Q : Q.map((q, i) => [P1[i][0] + (q[0] - P1[i][0]) * anteil, P1[i][1] + (q[1] - P1[i][1]) * anteil]));
+  let s = 0; for (; s <= 10 * t; s += 0.02) { if (!polygoneUeberlappen(P1, mische(polyVon(res2, [-Vp[0] + dir[0] * s, -Vp[1] + dir[1] * s])))) break; }
   return [dir[0] * (s + spiel), dir[1] * (s + spiel)];
 }

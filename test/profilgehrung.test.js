@@ -35,4 +35,7 @@ const poly = (r, d) => profilPolygon(verschiebeProfil(blechQuerschnitt(r, m.t).p
 ok(Math.hypot(...sv) > 0.7 && Math.hypot(...sv) < 8, `Steckversatz ${Math.hypot(...sv).toFixed(2)} mm (Blechdicke 0.7)`);
 ok(!polygoneUeberlappen(poly(res, [-Vm[0], -Vm[1]]), poly(res2, [-Vp[0] + sv[0], -Vp[1] + sv[1]])), "Steckquerschnitt berührt den Hauptquerschnitt nicht (mit Spiel)");
 ok(polygoneUeberlappen(poly(res, [-Vm[0], -Vm[1]]), poly(res2, [-Vp[0], -Vp[1]])), "Ohne Versatz überlappen sich die Querschnitte (Gegenprobe)");
+// konisch: Verlassen des Nachbarn bei 96.6 % der Länge → der enge Endquerschnitt braucht etwas mehr Versatz als das Steckteil
+const svk = steckVersatz(res, res2, m.t, 1, 0.1, 1 - 70 / 2070);
+ok(Math.hypot(...svk) > Math.hypot(...sv) && Math.hypot(...svk) < Math.hypot(...sv) * 1.15, `Konischer Endversatz ${Math.hypot(...svk).toFixed(2)} mm > Steckteil ${Math.hypot(...sv).toFixed(2)} mm (aber < 15 % mehr)`);
 console.log(fehler ? `${fehler} Fehler` : "Profilgehrung: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

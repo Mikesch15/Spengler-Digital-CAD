@@ -25,4 +25,5 @@ ok(abweichungen(t, 0.7).join().includes("Blechstärke: 0.6 → 0.7") && abweichu
 const z3 = JSON.parse(JSON.stringify(z)); z3.staerke_mm = "0.7";
 const ns = aktualisiereAusMessung(t, ausAppZeile(z3, { id: 4 }));
 ok(ns.ok && ns.geaendert && ns.staerke === 0.7, "Aktualisieren: neue Blechstärke wird erkannt und geliefert");
+ok(t.zeilen[1].winkel === -180 && t.zeilen[1].art === "umschlag", "Doppelfalz: zweiter Umschlag in Folge wechselt das Vorzeichen (sonst ungültiger Körper im exakten Kern)");
 console.log(fehler ? `${fehler} Fehler` : "Generator: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

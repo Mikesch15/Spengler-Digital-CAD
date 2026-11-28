@@ -2,6 +2,7 @@
 // `winkel` = Richtungsänderung NACH dem Stück in Grad, positiv = im Uhrzeigersinn (Bildschirm, y nach unten) = Rechtsknick
 // in Laufrichtung. Das Profil liegt (wie in der Schnittzeichnung der App: Wand links, Dachschräge rechts) auf der RECHTEN Seite
 // der Laufrichtung → Rechtsknick = Innenecke, Linksknick = Aussenecke. Rein.
+// opt.dachseite: "rechts" (Standard) | "links" = Seite der Laufrichtung, auf der das Profil (Dachschräge) liegt: Knick zur Dachseite = Innenecke.
 // opt.stoss = true: gerade Stösse überlappen (Folgestück beginnt um die Stoss/Stoss-Länge weiter, nicht am Stückende); an Gehrungsecken
 // und Knicken beginnt das Folgestück am Stückende (Ecklinie). Standard (false) = Grundriss der App: Ende an Ende.
 export function grundriss(stuecke, start = [0, 0], opt = {}) {
@@ -21,7 +22,7 @@ export function grundriss(stuecke, start = [0, 0], opt = {}) {
     s.eckeEnde = null; s.eckeStart = s.eckeStart ?? null;
     const gl = !!(p.gehrung_rechts ?? p.gehrungRechts), w = s.winkelNach;
     if (gl && w !== 0) {
-      const ecke = { typ: w > 0 ? "innen" : "aussen", winkel: Math.abs(w), halb: Math.abs(w) / 2 };
+      const innen = opt.dachseite === "links" ? w < 0 : w > 0, ecke = { typ: innen ? "innen" : "aussen", winkel: Math.abs(w), halb: Math.abs(w) / 2 };
       s.eckeEnde = ecke;
       if (n && (q.gehrung_links ?? q.gehrungLinks)) n.eckeStart = ecke;
     }

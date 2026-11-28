@@ -5,17 +5,19 @@
 import { pruefe } from "../austausch.js";
 import { grundriss, ebeneStueck } from "../grundriss.js";
 
-export function erzeuge(umschlag) {
+export function erzeuge(umschlag, opt = {}) {
+  const dachseite = opt.dachseite === "rechts" ? "rechts" : "links"; // Seite der Laufrichtung, auf der die Dachschräge liegt
   const p = pruefe(umschlag);
   if (!p.ok || !p.cad) return { ok: false, fehler: p.ok ? ["Kein Generator für diese Art."] : p.fehler, warnungen: p.warnungen, teile: [] };
   const c = p.cad, u = c.umschlag_mm, warn = [...p.warnungen];
-  const zeilen = [
-    { L: u, winkel: -180, art: "umschlag" },
-    { L: c.mass_a_mm, winkel: -(180 - c.winkel_grad), art: "abkanten" },
-    { L: c.rest_mm, winkel: 180, art: "umschlag" },
+  // Zeichnung der App (Dachseite rechts); liegt die Dachschräge links, ist der Querschnitt gespiegelt (alle Drehrichtungen umgekehrt)
+  const sp = dachseite === "rechts" ? 1 : -1, zeilen = [
+    { L: u, winkel: -180 * sp, art: "umschlag" },
+    { L: c.mass_a_mm, winkel: -(180 - c.winkel_grad) * sp, art: "abkanten" },
+    { L: c.rest_mm, winkel: 180 * sp, art: "umschlag" },
     { L: u, winkel: 0, art: "abkanten" },
   ];
-  const plan = grundriss(c.stuecke, [0, 0], { stoss: true }), n = plan.length, basis = umschlag.titel || "Einlaufblech";
+  const plan = grundriss(c.stuecke, [0, 0], { stoss: true, dachseite }), n = plan.length, basis = umschlag.titel || "Einlaufblech";
   // Steckende: an jedem geraden Stoss steckt ein Ende (enges Mass A − 2 mm, um die Blechdicke nach innen versetzt) in das Folgestück.
   // Montage von links (enge Seite rechts) = Stückende steckt; sonst steckt der Stückanfang des Folgestücks.
   const dA = Math.max(0, c.mass_a_mm - c.mass_a_eng_mm), steckVon = (i) => {
@@ -35,13 +37,13 @@ export function erzeuge(umschlag) {
     const gehrung = gehr.start || gehr.ende ? { achse: 1, winkel: gehr.winkel ?? 45, start: gehr.start ?? null, ende: gehr.ende ?? null } : null;
     const art = (e) => (e ? (e.typ === "innen" ? "Innenecke" : "Aussenecke") : "");
     const notiz = gehrung ? `Gehrung ${gehrung.winkel}°: ${[st.gehrung_links && s.eckeStart ? "Anfang " + art(s.eckeStart) : "", st.gehrung_rechts && s.eckeEnde ? "Ende " + art(s.eckeEnde) : ""].filter(Boolean).join(", ")} (aus dem Grundriss der Massaufnahme).` : "";
-    const steckNotiz = steck ? `Steckende am ${steck.seite === "ende" ? "Stückende" : "Stückanfang"}: ${steck.laenge} mm lang, Mass A − ${steck.dA} mm, um die Blechdicke nach innen versetzt (steckt ins Nachbarstück).` : "";
+    const steckNotiz = steck ? `Konisch verjüngt zum ${steck.seite === "ende" ? "Stückende" : "Stückanfang"} (Mass A − ${steck.dA} mm, nach innen versetzt): steckt auf ${steck.laenge} mm Länge ins Nachbarstück.` : "";
     return {
       name: `${basis} ${i + 1}/${n} · ${s.laenge} mm`, blattname: `${basis} · ${s.laenge} mm${gehrung ? " · Gehrung" : ""}${steck ? " · Steckende " + (steck.seite === "ende" ? "hinten" : "vorn") : ""}`, komponente: `${basis} (Massaufnahme ${umschlag.quelle.id})`,
       start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, staerke: c.dicke_mm, notiz: [notiz, steckNotiz].filter(Boolean).join(" "),
       ebeneFrei: ebeneStueck(s), frei: { achse: 1 }, gehrung, steck,
       herkunft: { system: umschlag.quelle.system, messaufnahmeId: umschlag.quelle.id, projektId: umschlag.projekt.id, schema: umschlag.schema, version: umschlag.version,
-        stand: umschlag.quelle.aktualisiert, art: umschlag.art, schluessel: "#" + i, staerke: c.dicke_mm, start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, gehrung, steck },
+        stand: umschlag.quelle.aktualisiert, art: umschlag.art, dachseite, schluessel: "#" + i, staerke: c.dicke_mm, start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, gehrung, steck },
     };
   });
   return { ok: true, fehler: [], warnungen: warn.filter((w) => !/Gehrung: 45°-Schnitt|Stücke mit Gehrung/.test(w)), teile, plan };

@@ -40,7 +40,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from "three-bvh-csg";
 import { berechne, kontur, polylinie, grenzen, versatzLinie } from "../kern/geometrie.js";
 import { VORLAGEN, VORLAGE, standardwerte, freiesProfil, profilErweitern, alsZeilen } from "../kern/profile.js";
-import { schenkelLinien, ecklinie, steckVersatz, gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume } from "../kern/profilGehrung.js";
+import { qVon, schenkelLinien, ecklinie, steckVersatz, gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume } from "../kern/profilGehrung.js";
 import { abweichungen, aktualisiereAusMessung } from "../kern/generator/index.js";
 import { ausAppZeile, status as impStatus } from "../kern/austausch.js";
 import { grundrissSvg } from "./grundrissansicht.js";
@@ -680,15 +680,16 @@ function stirnAnhaengen(f, m, ebeneRef, versatz) {
 }
 // Wand an der Ecklinie einer Quetschfalte schneiden: Endpunkte des Profils an der Stirn werden entlang der Länge auf die Schnittebene durch die Ecke O gelegt
 const vorKette = (...hooks) => { const h = hooks.filter(Boolean); return h.length ? (geo) => h.forEach((x) => x(geo)) : null; };
-// Steckende (f.steck = {seite: "ende"|"start", laenge, dA, achse?}): ein Ende des Profils ist um dA kürzer am Schenkel k und um die Blechdicke nach innen
-// versetzt, damit es ins Nachbarstück passt (Stossüberlappung). Rückgabe: Hauptteil (z0, Tiefe) + Steckteil (res2, Versatz, z0, Länge) in Ebenenkoordinaten.
+// Konisches Steckende (f.steck = {seite: "ende"|"start", laenge, dA, achse?}): das Stück verjüngt sich über seine ganze Länge zu einem engen Ende
+// (Mass A um dA kürzer, nach innen versetzt), das ins breite Anfangsende des Nachbarstücks passt (Stossüberlappung `laenge`).
+// Rückgabe: enger Querschnitt res2 mit Versatz vz2 und die Lage der beiden Enden (Ebenenkoordinate z).
 function steckInfo(f, m, vz) {
   const st = f.steck, zw = zweiseitig(f, "laenge", "laenge2"); if (!st || !(st.laenge > 0) || !f._res || rueckVersatz(zw.richtung, zw.tiefe) !== 0) return null;
-  const k = st.achse ?? 1, u = Math.min(st.laenge, zw.tiefe / 2), z2 = f.zeilen.map((z, i) => (i === k ? { ...z, L: Math.max(0.1, z.L - (st.dA || 0)) } : z));
+  const k = st.achse ?? 1, L = zw.tiefe, u = Math.min(st.laenge, L / 2), z2 = f.zeilen.map((z, i) => (i === k ? { ...z, L: Math.max(0.1, z.L - (st.dA || 0)) } : z));
   const { start, ops } = profilErweitern(freiesProfil(f.start, z2, m), profilErweiterungen(f, m), m), res2 = berechne(start, ops, m.t, m.ri, m.k);
-  const Vm = ecklinie(f._res, k), Vp = ecklinie(res2, k), v = steckVersatz(f._res, res2, m.t, k);
+  const Vm = ecklinie(f._res, k), Vp = ecklinie(res2, k), v = steckVersatz(f._res, res2, m.t, k, 0.1, 1 - u / L);
   const ende = st.seite !== "start";
-  return { res2, vz2: [vz[0] + Vm[0] + v[0] - Vp[0], vz[1] + Vm[1] + v[1] - Vp[1]], laenge: u, tiefe: zw.tiefe - u, mainZ0: ende ? u : 0, plugZ0: ende ? 0 : zw.tiefe - u, richtung: zw.richtung };
+  return { res2, vz2: [vz[0] + Vm[0] + v[0] - Vp[0], vz[1] + Vm[1] + v[1] - Vp[1]], L, zEng: ende ? 0 : L, zBreit: ende ? L : 0 };
 }
 const zVerschieben = (dz) => (dz ? (geo) => geo.translate(0, 0, dz) : null);
 // Gehrung an den Enden des Profils (f.gehrung, siehe kern/profilGehrung.js): Endflächen-Punkte entlang der Länge verschieben → exakte Schrägschnittebene
@@ -1639,10 +1640,8 @@ const freiVersatz = (res, frei) => { const p = ecklinie(res, frei.achse ?? 1); r
         const { start, ops } = profilErweitern(freiesProfil(f.start, f.zeilen, m), profilErweiterungen(f, m), m);
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
-        if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); const sk = f.typ === "profil" ? steckInfo(f, m, vz) : null, zw = zweiseitig(f, "laenge", "laenge2");
-          if (sk) { modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, sk.tiefe, sk.richtung, darstellungVon(f, m), f.id, vorKette(zVerschieben(sk.mainZ0), gehrungVor(f, vz, zw))));
-            modell.add(koerper([konturForm(sk.res2, m.t, sk.vz2)], f.ebene, sk.laenge, sk.richtung, darstellungVon(f, m), f.id, zVerschieben(sk.plugZ0))); }
-          else modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zw.tiefe, zw.richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zw), gehrungVor(f, vz, zw)))); }
+        if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); const zw = zweiseitig(f, "laenge", "laenge2"); // Anzeige-Netz ohne Konizität (der exakte Kern bildet das konische Steckende)
+          modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zw.tiefe, zw.richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zw), gehrungVor(f, vz, zw)))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       }
     } catch (e) { f._fehler = e.message; }
@@ -2598,8 +2597,8 @@ function profilDialog(f) {
     { id: "gehrStart", label: "Gehrung Anfang", optionen: GEHRUNG_OPT, wert: f.gehrung?.start ? (f.gehrung.start.innen ? "innen" : "aussen") : "" },
     { id: "gehrEnde", label: "Gehrung Ende", optionen: GEHRUNG_OPT, wert: f.gehrung?.ende ? (f.gehrung.ende.innen ? "innen" : "aussen") : "" },
     ...(f.gehrung?.start || f.gehrung?.ende ? [{ id: "gehrWinkel", label: "Gehrungswinkel (Schnitt zur Querschnittsebene)", einheit: "°", wert: f.gehrung.winkel ?? 45 }, { id: "gehrAchse", label: "Gehrung an Schenkel Nr.", wert: (f.gehrung.achse ?? 1) + 1 }] : []),
-    { id: "steckSeite", label: "Steckende (Stossüberlappung)", optionen: [["", "keines"], ["ende", "am Stückende"], ["start", "am Stückanfang"]], wert: f.steck?.seite ?? "" },
-    ...(f.steck ? [{ id: "steckLaenge", label: "Steckende: Länge", einheit: "mm", wert: f.steck.laenge }, { id: "steckDA", label: "Steckende: Mass A kürzer um", einheit: "mm", wert: f.steck.dA ?? 0 }] : []),
+    { id: "steckSeite", label: "Konisches Steckende (Stoss)", optionen: [["", "keines"], ["ende", "am Stückende"], ["start", "am Stückanfang"]], wert: f.steck?.seite ?? "" },
+    ...(f.steck ? [{ id: "steckLaenge", label: "Überlappung am Stoss", einheit: "mm", wert: f.steck.laenge }, { id: "steckDA", label: "Mass A am engen Ende kürzer um", einheit: "mm", wert: f.steck.dA ?? 0 }] : []),
     ...bisFelder(f),
     { id: "stueck", label: "Stück", wert: f.stueck ?? 1 },
     { id: "notiz", label: "Notiz", text: true, wert: f.notiz ?? "" },
@@ -7694,18 +7693,27 @@ function kernAnzeige() {
 }
 const kernFehlerText = (e) => e?.code === "NICHT_GELADEN" ? `Der CAD-Kern konnte nicht geladen werden (${e.message}). Web-Version oder PC-Programm verwenden; alles andere funktioniert weiter.` : `CAD-Kern: ${e?.message ?? e}`;
 // Exakter Körper eines Blechteils (Vorlage, freies Profil, Blech aus Linienzug) – gleiche Lage wie das Anzeige-Netz
+// Gehrung am Ende: Zugabe der Extrusion = tan(Winkel) × grösster Abstand eines Querschnittspunkts von der Ecklinie (+1 mm)
+function gehrungZugabe(f, m) {
+  const g = f.gehrung; if (!g || !(g.start || g.ende) || !f._res) return null;
+  const a = gehrungAchse(f._res, g.achse ?? 1); if (!a) return null;
+  const q = Math.max(...polylinie(f._res.pfad, 6).map(([u, v]) => Math.abs(qVon(a, u, v)))) + m.t, e = Math.tan(((g.winkel ?? 45) * Math.PI) / 180) * q + 1;
+  return { start: g.start ? e : 0, ende: g.ende ? e : 0 };
+}
 async function exaktKoerper(f) {
   const m = material(f.material);
   const sk = f.typ === "profil" ? steckInfo(f, m, f._kernLage.versatz) : null;
   let kommando, soll, id;
-  if (sk) { // Steckende: Hauptteil + versetztes, kürzeres Steckteil, vereinigt
-    const E = f._kernLage.ebene, hoch = (dz) => ({ ...E, o: E.o.map((w, i) => w + E.n[i] * dz) });
-    const a = blechTeilKommando({ res: f._res, t: m.t, ebene: hoch(sk.mainZ0), laenge: sk.tiefe, richtung: "eine", versatz: f._kernLage.versatz });
-    const b = blechTeilKommando({ res: sk.res2, t: m.t, ebene: hoch(sk.plugZ0), laenge: sk.laenge, richtung: "eine", versatz: sk.vz2 });
-    const ia = (await kern().ausfuehren(a.kommando)).id, ib = (await kern().ausfuehren(b.kommando)).id;
-    id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: ia, b: ib })).id; soll = a.soll; soll.volumen = null;
+  if (sk) { // konisches Steckende: ruled Loft vom breiten zum engen Querschnitt (+ gerades Stück für die Gehrungszugabe am breiten Ende)
+    const E = f._kernLage.ebene, hoch = (dz) => ({ ...E, o: E.o.map((w, i) => w + E.n[i] * dz) }), vzf = f._kernLage.versatz;
+    const pad = gehrungZugabe(f, m), pz = sk.zBreit === sk.L ? pad?.ende || 0 : pad?.start || 0, zB = sk.zBreit + (sk.zBreit === sk.L ? pz : -pz);   // Gehrungszugabe: breiter Querschnitt reicht über die Ecklinie hinaus
+    const brt = blechTeilKommando({ res: f._res, t: m.t, ebene: hoch(zB), laenge: 1, richtung: "eine", versatz: vzf }), eng = blechTeilKommando({ res: sk.res2, t: m.t, ebene: hoch(sk.zEng), laenge: 1, richtung: "eine", versatz: sk.vz2 });
+    soll = brt.soll; soll.volumen = null;
+    id = (await kern().ausfuehren({ op: "loft", schnitte: [{ profil: brt.kommando.profil, ebene: brt.kommando.ebene }, { profil: eng.kommando.profil, ebene: eng.kommando.ebene }], regelflaeche: true })).id;
   } else {
     ({ kommando, soll } = blechTeilKommando({ res: f._res, t: m.t, ebene: f._kernLage.ebene, laenge: zweiseitig(f, "laenge", "laenge2").tiefe, richtung: zweiseitig(f, "laenge", "laenge2").richtung, versatz: f._kernLage.versatz }));
+    const pad = gehrungZugabe(f, m);   // Gehrung (Aussenecke): die Extrusion muss über die Ecklinie hinaus reichen, bevor die Halbräume schräg schneiden
+    if (pad && (pad.start || pad.ende)) { const E = f._kernLage.ebene; kommando = { ...kommando, hoehe: kommando.hoehe + pad.start + pad.ende, ebene: { ...kommando.ebene, ursprung: kommando.ebene.ursprung.map((w, i) => w - E.n[i] * pad.start) } }; }
     id = (await kern().ausfuehren(kommando)).id;
   }
   if (f.gehrung && (f.gehrung.start || f.gehrung.ende)) { // Gehrung: Halbräume schneiden die Enden schräg ab

@@ -9,8 +9,15 @@ export function erzeuge(umschlag) {
   // Richtung wie in der App-Zeichnung: dort zählt der Winkel im Uhrzeigersinn (Bildschirm, y nach unten), im CAD gegen den Uhrzeigersinn
   // → alle Winkel mit umgekehrtem Vorzeichen; Winkel des 1. Schenkels = Startrichtung (0° = waagerecht nach rechts), wie in der App.
   const c = p.cad, sch = c.schenkel, start = sch[0].winkel_grad ? -sch[0].winkel_grad : 0;
-  const zeilen = sch.map((x, i) => { const aw = i < sch.length - 1 ? sch[i + 1].winkel_grad : 0, w = Math.abs(aw) === 180 ? aw : (-aw || 0); return { L: x.laenge_mm, winkel: w, art: Math.abs(w) === 180 ? "umschlag" : "abkanten" }; });
-  const gruppen = new Map();
+  // Aufeinanderfolgende Umschläge (Doppelfalz): in der App legen sich die Lagen alle zur selben Seite (S-Falz). Im CAD faltet ein zweiter Umschlag
+  // mit gleichem Vorzeichen auf die erste Lage zurück (Körper ungültig) → ab dem zweiten Umschlag einer Folge wechselt das Vorzeichen.
+  let folge = 0;
+  const zeilen = sch.map((x, i) => {
+    const aw = i < sch.length - 1 ? sch[i + 1].winkel_grad : 0, hem = Math.abs(aw) === 180;
+    folge = hem ? folge + 1 : 0;
+    const w = hem ? (folge % 2 === 0 ? -aw : aw) : (-aw || 0);
+    return { L: x.laenge_mm, winkel: w, art: hem ? "umschlag" : "abkanten" };
+  });  const gruppen = new Map();
   for (const l of c.laengen_mm.length ? c.laengen_mm : [null]) gruppen.set(l, (gruppen.get(l) || 0) + 1);
   const basis = umschlag.titel || "Freies Profil";
   const teile = [...gruppen].map(([laenge, stueck], i, a) => ({

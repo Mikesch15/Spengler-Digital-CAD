@@ -14,6 +14,7 @@ const ref = JSON.parse(readFileSync("test/daten/app-freies-profil-111.json", "ut
 const MESS = [ref, { id: 112, project_id: 7, type: "freies_profil", title: "Defekt (1 Schenkel)", staerke_mm: "0.6", data: { schenkel: [{ laenge: 50, winkel: 0 }], segmente: [{ laenge: 1000 }] }, updated_at: "2026-11-02T08:00:00Z" },
   { id: 113, project_id: 7, type: "kamineinfassung", title: "Kamin Ost", staerke_mm: "0.7", data: { breiteVorne: 600 }, updated_at: "2026-11-03T08:00:00Z" }].map((z) => ({ ...z, project_id: 7 }));
 const eb = JSON.parse(readFileSync("test/daten/app-einlaufblech-98.json", "utf8")); MESS.push({ ...eb, id: 114, project_id: 7 });
+db.proj.push({ id: 9, name: "Alt Meier", order_no: "2025-007", customer: "Meier", object: "Scheune", hinweis: null, status: "abgeschlossen", archived: true, updated_at: "2025-01-01T10:00:00+00:00" });
 const b = await chromium.launch(), s = await b.newPage({ viewport: { width: 1280, height: 800 } }), probleme = []; s.on("pageerror", (e) => probleme.push(e.message));
 await s.route("**/nfgryuzkpwjfmdlmevuy.supabase.co/**", async (r) => {
   const q = r.request(), u = new URL(q.url()), p = u.pathname, m = q.method(), body = q.postData() ? JSON.parse(q.postData()) : null, j = (st, d) => r.fulfill({ status: st, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(d) });
@@ -43,6 +44,16 @@ const SHOT = process.env.SHOT, bild = async (n) => { if (SHOT) await s.screensho
 const oeffne = async () => { await s.evaluate(() => document.getElementById("wMassaufnahme").click()); await s.waitForSelector("#maProjekt", { timeout: 4000 }); await s.selectOption("#maProjekt", "7"); await s.waitForSelector(".massliste li", { timeout: 4000 }); };
 const profile = () => s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profil"));
 const ausdehnung = (id) => s.evaluate((i) => { const P = window.sdcadTest.meshPunkte(i).map((q) => (Array.isArray(q) ? q : [q.x, q.y, q.z])); return [0, 1, 2].map((k) => [Math.min(...P.map((q) => q[k])), Math.max(...P.map((q) => q[k]))]); }, id);
+// Projektsuche und archivierte Projekte
+await s.evaluate(() => document.getElementById("wMassaufnahme").click()); await s.waitForSelector("#maProjekt", { timeout: 4000 });
+ok(await s.locator("#maProjekt option").count() === 2 && !/Meier/.test(await s.textContent("#maProjekt")), "Projektliste: archivierte Projekte sind zunächst nicht dabei");
+await s.check("#maArchiv"); await s.waitForFunction(() => /Alt Meier/.test(document.getElementById("maProjekt")?.textContent || ""), null, { timeout: 4000 });
+ok(/Alt Meier.*archiviert/.test(await s.textContent("#maProjekt")), "«auch archivierte Projekte» zeigt das archivierte Projekt, als archiviert markiert");
+await s.fill("#maSuche", "meier"); await s.waitForTimeout(300);
+ok(await s.locator("#maProjekt option").count() === 2 && /Alt Meier/.test(await s.textContent("#maProjekt")), "Suche «meier» filtert auf das passende Projekt");
+await s.fill("#maSuche", "2026-114"); await s.waitForTimeout(300);
+ok(/Dach Müller/.test(await s.textContent("#maProjekt")) && !/Alt Meier/.test(await s.textContent("#maProjekt")), "Suche nach Auftrags-Nr. findet «Dach Müller»");
+await s.fill("#maSuche", ""); await s.uncheck("#maArchiv"); await s.waitForTimeout(500);
 await oeffne();
 const liste = await s.textContent(".massliste");
 ok(/fehlerhaft/.test(liste) && /noch kein Generator/.test(liste) && /Referenz/.test(liste), "Werkzeug Massaufnahme: Liste mit bereit/Warnung, fehlerhaft und «noch kein Generator»");
@@ -58,15 +69,15 @@ await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="114"]').click();
 const ef = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 114);
 ok(ef.length === 7 && ef.every((f) => f.ebeneFrei && f.ebene === "frei:" + f.id && f.komponente), "Einlaufblech: 7 Bauteile mit freier Lage nach Grundriss, als Komponente gruppiert");
 const g4 = ef[3], g5 = ef[4];
-ok(g4.gehrung?.start?.innen === true && g5.gehrung?.ende?.innen === true, "Gehrung: Innenecke aus +90° im Grundriss");
+ok(g4.gehrung?.start?.innen === false && g5.gehrung?.ende?.innen === false && ef[0].herkunft.dachseite === "links", "Dachseite links (Standard): +90° im Grundriss = Aussenecke");
 await s.waitForTimeout(2500);
 const x = await ausdehnung(g4.id), y = await ausdehnung(ef[0].id);
 const spanne = (a) => a.map(([lo, hi]) => hi - lo);
 ok(Math.abs(Math.max(...spanne(y)) - 2070) < 1.5, `Gerades Stück: Länge ${Math.max(...spanne(y)).toFixed(1)} = 2070`);
-ok(Math.max(...spanne(x)) < 2170 + 1 && Math.max(...spanne(x)) > 2170 - 120, `Gehrungsstück (Innenecke): ${Math.max(...spanne(x)).toFixed(0)} mm, höchstens Ecklinie (2170 mm)`);
+ok(Math.max(...spanne(x)) > 2170 + 80 && Math.max(...spanne(x)) < 2170 + 130, `Gehrungsstück: ${Math.max(...spanne(x)).toFixed(0)} mm (${JSON.stringify(x.map((q) => q.map((v) => Math.round(v))))}), Aussenecke = länger als die Ecklinie (2170 mm)`);
 ok(Math.abs(ef[1].ebeneFrei.o[0] - 4070) < 1e-6 && ef[0].steck?.seite === "ende" && ef[0].steck.laenge === 70, "Stoss überlappt: Stück 2 beginnt bei 2000, endet bei 4070; Stück 1 hat ein 70-mm-Steckende");
 // Stück 1 liegt in +x: Ausdehnung in x ≈ 2070, in z (Dachseite rechts = +z) ≈ Schenkelbreite
-ok(y[2][1] > 80 && y[2][0] > -5, "Dachseite (Restschenkel) liegt rechts der Laufrichtung (+z)");
+ok(y[2][0] < -80 && y[2][1] < 5, "Dachseite links: Restschenkel liegt links der Laufrichtung (−z)");
 // Dialog: Gehrung Ende umschalten
 await s.evaluate((id) => window.sdcadTest.bearbeite(id), g4.id); await s.waitForSelector("#d_gehrEnde", { timeout: 4000 }).catch(() => {});
 await s.evaluate(() => document.getElementById("dAbbrechen")?.click());
