@@ -209,8 +209,7 @@
     {
       "muster": "src/projekte.js",
       "tests": [
-        "projekte",
-        "massimport"
+        "projekte"
       ]
     },
     {
@@ -305,6 +304,12 @@
     },
     {
       "muster": "kern/generator/",
+      "tests": [
+        "massimport"
+      ]
+    },
+    {
+      "muster": "src/massaufnahme.js",
       "tests": [
         "massimport"
       ]

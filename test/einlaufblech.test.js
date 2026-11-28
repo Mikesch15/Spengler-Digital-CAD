@@ -9,17 +9,23 @@ const z = JSON.parse(readFileSync(new URL("./daten/app-einlaufblech-98.json", im
 const u = ausAppZeile(z, { id: 53 });
 const p = pruefe(u);
 ok(p.ok && p.cad.mass_a_mm === 50 && p.cad.rest_mm === 126 && p.cad.umschlag_mm === 12, "Referenz gültig, Umschlag je 12 mm aus Abwicklung − A − Rest (200−50−126)");
-ok(p.warnungen.some((w) => /nicht gespeichert/.test(w)) && p.warnungen.some((w) => /Gehrung/.test(w)), "Warnungen: Umschlag angenommen, Gehrung nicht modelliert");
+ok(p.warnungen.some((w) => /nicht gespeichert/.test(w)), "Warnung: Umschlag angenommen");
 const r = erzeuge(u);
-ok(r.ok && r.teile.length === 4, "4 Teile: 2070 ×4, 2170 Gehrung rechts, 2170 Gehrung links, 1600");
-const g = r.teile.find((t) => t.laenge === 2070);
-ok(g.stueck === 4 && g.staerke === 0.7 && g.zeilen.length === 4, "2070 mm: 4 Stück, 0.7 mm, 4 Schenkel");
+ok(r.ok && r.teile.length === 7 && r.plan.length === 7, "7 Stücke = 7 Bauteile, gelegt nach dem Grundriss");
+const g = r.teile[0];
+ok(g.stueck === 1 && g.staerke === 0.7 && g.zeilen.length === 4 && g.start === -90 && g.gehrung === null, "Stück 1: 0.7 mm, 4 Schenkel, A zeigt nach unten (Start −90°), keine Gehrung");
 ok(g.zeilen[0].art === "umschlag" && g.zeilen[2].art === "umschlag" && g.zeilen[1].winkel === -60 && g.zeilen[1].L === 50 && g.zeilen[2].L === 126, "Profil: Umschlag · A 50 · Biegung 180°−120° · Rest 126 · Umschlag");
-const gl = r.teile.find((t) => t.herkunft.schluessel.endsWith("|L")), gr = r.teile.find((t) => t.herkunft.schluessel.endsWith("|R"));
-ok(gl.gehrung.start && !gl.gehrung.ende && gr.gehrung.ende && !gr.gehrung.start && gr.gehrung.achse === 1 && g.gehrung === null, "Gehrung: links = Anfang, rechts = Ende, Achse Schenkel A, gerade Teile ohne");
-ok(r.teile.filter((t) => t.laenge === 2170).length === 2 && r.teile.every((t) => t.herkunft.messaufnahmeId === 98 && t.herkunft.schluessel), "Gehrungsstücke getrennt, Herkunft mit Schlüssel");
+// Gehrung: Stück 4 (Index 3) rechts, Winkel +90 → Rechtsknick = Innenecke; Stück 5 links
+const s4 = r.teile[3], s5 = r.teile[4];
+ok(s4.gehrung && s4.gehrung.start?.innen === true && !s4.gehrung.ende && s4.gehrung.winkel === 45, "Stück 4: Gehrung am Ende (Laufrichtung), Innenecke aus +90° im Grundriss");
+ok(s5.gehrung && s5.gehrung.ende?.innen === true && !s5.gehrung.start, "Stück 5: Gehrung am Anfang, gleiche Innenecke");
+ok(/Innenecke/.test(s4.notiz) && /Innenecke/.test(s5.notiz), "Notiz nennt die Eckenart");
+// Lage: Stück 1 läuft in +x, Ebene am Stückende, rechts = +z
+const e0 = g.ebeneFrei;
+ok(Math.abs(e0.o[0] - 2070) < 1e-9 && Math.abs(e0.u[2] - 1) < 1e-9 && e0.v[1] === 1, "Ebene Stück 1: Ursprung am Stückende (2070, 0, 0), u = rechts (+z), v = oben");
+ok(r.teile.every((t) => t.herkunft.messaufnahmeId === 98 && /^#\d+$/.test(t.herkunft.schluessel)), "Herkunft je Stück mit Schlüssel #Index");
 // CAD-Zuschnitt darf die gewählte Abwicklung (Streifenbreite 200) nicht überschreiten
-const m = { t: 0.7, ri: 1, k: 0.4 }, { start, ops } = freiesProfil(0, g.zeilen, m), res = berechne(start, ops, m.t, m.ri, m.k);
+const m = { t: 0.7, ri: 1, k: 0.4 }, { start, ops } = freiesProfil(g.start, g.zeilen, m), res = berechne(start, ops, m.t, m.ri, m.k);
 ok(Math.abs(res.zuschnitt - 200) < 2, `CAD-Zuschnitt ${res.zuschnitt.toFixed(2)} mm weicht von der App-Abwicklung 200 mm um < 2 mm ab (CAD rechnet Biegezugaben, App summiert Schenkel)`);
 const k = (fn) => { const c = JSON.parse(JSON.stringify(z)); fn(c); return pruefe(ausAppZeile(c)); };
 ok(!k((c) => (c.data.winkel = 180)).ok && !k((c) => (c.data.winkel = 0)).ok, "Winkel 0°/180° → Fehler");
@@ -30,8 +36,8 @@ ok(!k((c) => (c.staerke_mm = null)).ok, "Blechstärke fehlt → Fehler");
 ok(!k((c) => (c.data.pieces[0].laenge = -1)).ok, "Negative Stücklänge → Fehler");
 ok(abweichungen(g).length === 0, "Unverändert: keine Abweichung");
 const c2 = JSON.parse(JSON.stringify(z)); c2.data.massA = 60; c2.data.restBreite = 116;
-const a = aktualisiereAusMessung(g, ausAppZeile(c2));
-ok(a.ok && a.geaendert && a.neu.zeilen[1].L === 60, "Aktualisieren: Mass A 60 übernommen, Teil über Schlüssel gefunden");
-c2.data.pieces = c2.data.pieces.slice(3, 4);
-ok(!aktualisiereAusMessung(g, ausAppZeile(c2)).ok, "Aktualisieren: Stücklänge entfällt → Fehler, nichts geändert");
+const a = aktualisiereAusMessung(r.teile[2], ausAppZeile(c2));
+ok(a.ok && a.geaendert && a.neu.zeilen[1].L === 60 && a.neu.ebeneFrei, "Aktualisieren: Mass A 60 übernommen, Stück über Schlüssel gefunden, Lage mitgeliefert");
+c2.data.pieces = c2.data.pieces.slice(0, 2);
+ok(!aktualisiereAusMessung(r.teile[5], ausAppZeile(c2)).ok, "Aktualisieren: Stück 6 existiert nicht mehr → Fehler, nichts geändert");
 console.log(fehler ? `${fehler} Fehler` : "Einlaufblech: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

@@ -14,8 +14,8 @@ export function erzeuge(umschlag) {
 export function aktualisiereAusMessung(f, umschlag) {
   const r = erzeuge(umschlag);
   if (!r.ok) return { ok: false, geaendert: false, neu: null, fehler: r.fehler };
-  const h = f.herkunft, t = (h?.schluessel && r.teile.find((x) => x.herkunft.schluessel === h.schluessel)) || r.teile.find((x) => x.laenge === h?.laenge && !h?.schluessel) || (r.teile.length === 1 && !h?.schluessel ? r.teile[0] : null);
+  const h = f.herkunft, t = (h?.schluessel && r.teile.find((x) => x.herkunft.schluessel === h.schluessel)) || r.teile.find((x) => x.laenge === h?.laenge && !h?.schluessel) || r.teile.find((x) => h?.schluessel && x.laenge === h.laenge && x.herkunft.schluessel === h.schluessel) || (r.teile.length === 1 && !h?.schluessel ? r.teile[0] : null);
   if (!t) return { ok: false, geaendert: false, neu: null, fehler: ["Dieses Bauteil kommt in der neuen Messung nicht mehr vor (Länge geändert oder Stück entfernt)."] };
   const gleich = JSON.stringify(t.herkunft.zeilen) === JSON.stringify(h.zeilen) && t.laenge === h.laenge && t.stueck === h.stueck && t.staerke === (h.staerke ?? t.staerke);
-  return { ok: true, geaendert: !gleich, neu: { zeilen: t.zeilen, laenge: t.laenge, stueck: t.stueck, herkunft: t.herkunft, gehrung: f.gehrung ?? t.gehrung ?? null }, staerke: t.staerke, fehler: [] };
+  return { ok: true, geaendert: !gleich, neu: { start: t.start ?? 0, ebene: t.ebene, ebeneFrei: t.ebeneFrei, frei: t.frei, zeilen: t.zeilen, laenge: t.laenge, stueck: t.stueck, herkunft: t.herkunft, gehrung: t.gehrung ?? null, komponente: t.komponente }, staerke: t.staerke, fehler: [] };
 }

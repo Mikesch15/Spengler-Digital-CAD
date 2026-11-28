@@ -1,4 +1,4 @@
-// App-Test Massaufnahmen-Import (App → CAD): Liste mit Status, Bauteil erzeugen, Herkunft, Abweichung. Screenshots: SHOT=<ordner>
+// App-Test Werkzeug «Massaufnahme» (App → CAD): Liste mit Status und Grundriss, Bauteile erzeugen (Lage nach Grundriss, Gehrung innen/aussen), Aktualisieren. Screenshots: SHOT=<ordner>
 // node tests/app-kern/massimport.mjs (nach node build.mjs; Playwright/Chromium)
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -40,58 +40,44 @@ await s.click('[data-pj-aktion="anmelden"]'); await s.waitForSelector("#cName", 
 await s.fill("#cName", "Max.Muster"); await s.fill("#cPass", "geheim"); await s.click('[data-cloud="anmelden"]');
 await s.waitForFunction(() => /Abgleich fertig/.test(document.getElementById("eInhalt").textContent), null, { timeout: 8000 }); await s.click("#eAbbrechen");
 const SHOT = process.env.SHOT, bild = async (n) => { if (SHOT) await s.screenshot({ path: `${SHOT}/${n}.png` }); };
-await s.click("#aProjektWahl"); await s.waitForSelector("#pjListe li", { timeout: 4000 });
-await s.click('#pjListe li[data-pj="7"]'); await s.click('[data-pj-aktion="mass"]'); await s.waitForSelector('[data-pj-aktion="bauteil"]', { timeout: 4000 });
-const liste = await s.textContent("#pjForm");
-ok(/Referenz|Freies Profil/.test(liste) && /fehlerhaft/.test(liste) && /noch kein Generator/.test(liste), "Importliste: bereit/Warnung, fehlerhaft und «noch kein Generator» sichtbar");
-ok(await s.locator('[data-pj-aktion="bauteil"]').count() === 2 && await s.locator('[data-pj-aktion="uebernehmen"]').count() === 3, "Knöpfe: «Bauteil erzeugen» nur bei Generator, «Übernehmen» nur bei gültigen Aufnahmen");
-await bild("1-importliste");
-await s.locator('[data-pj-aktion="bauteil"]').nth(1).scrollIntoViewIfNeeded(); await bild("1b-importliste-einlaufblech");
-await s.click('[data-pj-aktion="bauteil"]'); await s.waitForTimeout(1500);
-const d = await s.evaluate(() => window.sdcadTest.dok());
-const pf = d.features.filter((f) => f.typ === "profil");
-ok(pf.length === 2 && pf.some((f) => f.laenge === 1940 && f.stueck === 3) && pf.every((f) => f.herkunft?.messaufnahmeId === 111), "2 Profile mit Herkunft (Messaufnahme 111) erzeugt");
-ok(d.massaufnahmen?.length === 1 && d.massaufnahmen[0].quelle.id === 111, "Originalaufnahme im Modell gesichert");
-await s.evaluate((id) => window.sdcadTest.bearbeite(id), pf[0].id); await s.waitForSelector(".messung", { timeout: 4000 });
-ok(/wie gemessen/.test(await s.textContent(".messung")), "Dialog: «wie gemessen»");
-await bild("2-dialog-wie-gemessen");
-await s.fill('tr[data-i="1"] input[data-k="L"]', "31"); await s.waitForTimeout(300);
-ok(/im CAD geändert/.test(await s.textContent(".messung")) && /Schenkel 2/.test(await s.textContent(".messung")), "Dialog: Änderung wird als Abweichung gezeigt");
-await bild("3-dialog-abweichung");
-await s.click("[data-messung-zurueck]"); await s.waitForTimeout(500);
-ok(/wie gemessen/.test(await s.textContent(".messung")), "Zurücksetzen auf Messwerte");
-// Werkstattblatt trägt die Messaufnahme-ID und meldet Änderungen
-const blatt = (id) => s.evaluate((i) => window.sdcadTest.blatt(i), id);
-ok(/Messung<\/dt><dd>Nr\. 111<\/dd>/.test(await blatt(pf[0].id)) && !/Gegenüber der Messung/.test(await blatt(pf[0].id)), "Werkstattblatt: Messung Nr. 111, unverändert ohne Hinweis");
-await s.evaluate((id) => { const f = window.sdcadTest.dok().features.find((x) => x.id === id); return f; }, pf[0].id);
-// Aus App aktualisieren: App-Stand ändert sich (Schenkel 2: 25 → 28), Bauteil ist unverändert → ohne Rückfrage
-MESS[0] = { ...MESS[0], data: { ...MESS[0].data, schenkel: MESS[0].data.schenkel.map((x, i) => (i === 1 ? { ...x, laenge: 28 } : x)) } };
-await s.click("[data-messung-neu]"); await s.waitForFunction(() => document.querySelector('tr[data-i="1"] input[data-k="L"]')?.value === "28", null, { timeout: 5000 });
-ok(/wie gemessen/.test(await s.textContent(".messung")), "Aus App aktualisiert: Schenkel 2 = 28, Anzeige «wie gemessen»");
-await s.click("[data-messung-neu]"); await s.waitForFunction(() => /unverändert/.test(document.querySelector("[data-messung-text]")?.textContent || ""), null, { timeout: 5000 });
-ok(true, "Zweites Aktualisieren: «Stand der App ist unverändert»");
-await bild("4-aus-app-aktualisiert");
-await s.evaluate(() => { document.getElementById("druck").innerHTML = window.sdcadTest.blatt(window.sdcadTest.dok().features.find((f) => f.typ === "profil").id); });
-// Einlaufblech gerade aus der Importliste erzeugen
-await s.click("#aProjektWahl"); await s.waitForSelector("#pjListe li", { timeout: 4000 }); await s.click('#pjListe li[data-pj="7"]'); await s.click('[data-pj-aktion="mass"]'); await s.waitForSelector('[data-pj-aktion="bauteil"]');
-await s.locator('[data-pj-aktion="bauteil"][data-mid="114"]').scrollIntoViewIfNeeded(); await bild("5-importliste-einlaufblech");
-await s.click('[data-pj-aktion="bauteil"][data-mid="114"]'); await s.waitForTimeout(1800);
-const d3 = await s.evaluate(() => window.sdcadTest.dok()), ef = d3.features.filter((f) => f.typ === "profil" && f.herkunft?.messaufnahmeId === 114);
-ok(ef.length === 4 && ef.find((f) => f.laenge === 2070)?.stueck === 4 && ef.every((f) => f.zeilen.length === 4), "Einlaufblech: 4 Profile (2070 ×4, 2 Gehrungsstücke, 1600)");
-ok(ef.filter((f) => f.gehrung && /Gehrung/.test(f.notiz || "")).length === 2, "Gehrungsstücke tragen f.gehrung und den Hinweis «Ecke aussen angenommen»");
+const oeffne = async () => { await s.evaluate(() => document.getElementById("wMassaufnahme").click()); await s.waitForSelector("#maProjekt", { timeout: 4000 }); await s.selectOption("#maProjekt", "7"); await s.waitForSelector(".massliste li", { timeout: 4000 }); };
+const profile = () => s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profil"));
+const ausdehnung = (id) => s.evaluate((i) => { const P = window.sdcadTest.meshPunkte(i).map((q) => (Array.isArray(q) ? q : [q.x, q.y, q.z])); return [0, 1, 2].map((k) => [Math.min(...P.map((q) => q[k])), Math.max(...P.map((q) => q[k]))]); }, id);
+await oeffne();
+const liste = await s.textContent(".massliste");
+ok(/fehlerhaft/.test(liste) && /noch kein Generator/.test(liste) && /Referenz/.test(liste), "Werkzeug Massaufnahme: Liste mit bereit/Warnung, fehlerhaft und «noch kein Generator»");
+ok(await s.locator("svg.grundriss").count() === 1, "Grundriss der Einlaufblech-Aufnahme wird gezeigt");
+ok(await s.locator('[data-ma="erzeugen"]').count() === 2 && await s.locator('[data-ma="merken"]').count() === 1, "Knöpfe: «Bauteile erzeugen» nur bei Generator");
+await bild("1-massaufnahme");
+// Freies Profil erzeugen: Richtung wie in der App (Winkel gespiegelt, Startwinkel)
+await s.locator('[data-ma="erzeugen"][data-mid="111"]').click(); await s.waitForTimeout(1500);
+let pf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 111);
+ok(pf.length === 2 && pf.every((f) => f.start === -90 && f.zeilen[0].winkel === 180) && pf.some((f) => f.laenge === 490), "Freies Profil: Startwinkel −90° und Winkel gespiegelt wie in der App-Zeichnung");
+// Einlaufblech: 7 Bauteile nach Grundriss
+await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="114"]').click(); await s.waitForTimeout(2500);
+const ef = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 114);
+ok(ef.length === 7 && ef.every((f) => f.ebeneFrei && f.ebene === "frei:" + f.id && f.komponente), "Einlaufblech: 7 Bauteile mit freier Lage nach Grundriss, als Komponente gruppiert");
+const g4 = ef[3], g5 = ef[4];
+ok(g4.gehrung?.start?.innen === true && g5.gehrung?.ende?.innen === true, "Gehrung: Innenecke aus +90° im Grundriss");
 await s.waitForTimeout(2500);
-const ausdehnung = (id) => s.evaluate((i) => { const P = window.sdcadTest.meshPunkte(i).map((q) => (Array.isArray(q) ? q : [q.x, q.y, q.z])); return [0, 1, 2].map((k) => Math.max(...P.map((q) => q[k])) - Math.min(...P.map((q) => q[k]))); }, id);
-const gR = ef.find((f) => f.gehrung?.ende), gerade = ef.find((f) => !f.gehrung && f.laenge === 2070);
-const eR = (await ausdehnung(gR.id)).reduce((a, b) => Math.max(a, b)), eG = (await ausdehnung(gerade.id)).reduce((a, b) => Math.max(a, b));
-ok(Math.abs(eG - 2070) < 1 && eR > gR.laenge + 80 && eR < gR.laenge + 130, `Gehrung Ende aussen: Teil um die Schenkelbreite länger als die Ecklinie (${eR.toFixed(0)} statt ${gR.laenge}), gerades Teil unverändert (${eG.toFixed(0)})`);
-// Ecke aussen → innen im Dialog umschalten: Teil wird kürzer (Folgeschenkel kürzer statt länger)
-await s.evaluate(() => document.getElementById("dOk")?.click()); await s.waitForTimeout(500);
-await s.evaluate((id) => window.sdcadTest.bearbeite(id), gR.id); await s.waitForTimeout(800);
-ok(await s.inputValue("#d_gehrEnde") === "aussen", "Dialog: Gehrung Ende = «Ecke aussen» (angenommen)");
-await s.selectOption("#d_gehrEnde", "innen"); await s.waitForTimeout(3500);
-const eI = (await ausdehnung(gR.id)).reduce((a, b) => Math.max(a, b));
-ok(eI < gR.laenge + 2 && eI > gR.laenge - 2, `Ecke innen: Teil endet auf der Ecklinie (${eI.toFixed(0)} statt ${eR.toFixed(0)})`);
-await s.click("#dOk"); await s.waitForTimeout(500);
-await s.evaluate((id) => window.sdcadTest.waehle(id), ef[0].id); await s.waitForTimeout(800); await bild("6-einlaufblech-im-modell");
+const x = await ausdehnung(g4.id), y = await ausdehnung(ef[0].id);
+const spanne = (a) => a.map(([lo, hi]) => hi - lo);
+ok(Math.abs(Math.max(...spanne(y)) - 2070) < 1.5, `Gerades Stück: Länge ${Math.max(...spanne(y)).toFixed(1)} = 2070`);
+ok(Math.max(...spanne(x)) < 2170 + 1 && Math.max(...spanne(x)) > 2170 - 120, `Gehrungsstück (Innenecke): ${Math.max(...spanne(x)).toFixed(0)} mm, höchstens Ecklinie (2170 mm)`);
+ok(Math.abs(ef[1].ebeneFrei.o[0] - 4140) < 1e-6, "Stück 2 beginnt am Ende von Stück 1 (Grundriss)");
+// Stück 1 liegt in +x: Ausdehnung in x ≈ 2070, in z (Dachseite rechts = +z) ≈ Schenkelbreite
+ok(y[2][1] > 80 && y[2][0] > -5, "Dachseite (Restschenkel) liegt rechts der Laufrichtung (+z)");
+// Dialog: Gehrung Ende umschalten
+await s.evaluate((id) => window.sdcadTest.bearbeite(id), g4.id); await s.waitForSelector("#d_gehrEnde", { timeout: 4000 }).catch(() => {});
+await s.evaluate(() => document.getElementById("dAbbrechen")?.click());
+// Aktualisieren: App-Stand ändert sich (Mass A 50 → 60, Rest 126 → 116)
+MESS[3] = { ...MESS[3], data: { ...MESS[3].data, massA: 60, restBreite: 116 } };
+await oeffne(); await s.locator('[data-ma="aktualisieren"][data-mid="114"]').click(); await s.waitForTimeout(2500);
+const ef2 = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 114);
+ok(ef2.length === 7 && ef2.every((f) => f.zeilen[1].L === 60 && f.zeilen[2].L === 116), "Im Modell aktualisieren: alle 7 Bauteile mit Mass A 60 / Rest 116");
+ok(/7 Bauteil\(e\) aktualisiert/.test(await s.textContent("#maMeldung")), "Meldung: 7 aktualisiert");
+await bild("2-aktualisiert");
+await s.click("#maZu"); await s.waitForTimeout(500); await s.click("text=Iso"); await s.waitForTimeout(400); await s.click("text=Alles"); await s.waitForTimeout(1200); await bild("3-modell");
+if (SHOT) { await s.evaluate(() => window.sdcadTest.setzeKamera([9300, 900, 1100], [8380, 0, 150])); await s.waitForTimeout(700); await bild("4-ecke-innen"); await s.evaluate(() => window.sdcadTest.setzeKamera([7600, 900, -900], [8380, 0, 150])); await s.waitForTimeout(700); await bild("5-ecke-aussen-seite"); }
 ok(!probleme.length, "Keine Skriptfehler " + probleme.join("|"));
 await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Massimport: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

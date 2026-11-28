@@ -6,6 +6,7 @@ import { simModul } from "./simulation.js";
 import { cloudModul } from "./cloud.js";
 import { werkzeugAuf, flanschStandard, werkzeugName, folgeUmkehren, folgeAnhaengen, SAUMARTEN, BEZUEGE, BIEGEPOS } from "../kern/flansch.js";
 import { projekteModul } from "./projekte.js";
+import { massaufnahmeModul } from "./massaufnahme.js";
 import { kantenLage, detailAusStep, pruefeDetail, meshAusVorlage } from "../kern/vorlagen/detail3d.js";
 import { selbsttest } from "../kern/selbsttest.js";
 import { regionen, inRegion } from "../kern/regionen.js";
@@ -39,7 +40,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from "three-bvh-csg";
 import { berechne, kontur, polylinie, grenzen, versatzLinie } from "../kern/geometrie.js";
 import { VORLAGEN, VORLAGE, standardwerte, freiesProfil, profilErweitern, alsZeilen } from "../kern/profile.js";
-import { gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume } from "../kern/profilGehrung.js";
+import { schenkelLinien, gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume } from "../kern/profilGehrung.js";
 import { abweichungen, aktualisiereAusMessung } from "../kern/generator/index.js";
 import { ausAppZeile } from "../kern/austausch.js";
 import { MATERIALIEN, LAGER, quelle, kFaktorAusProbe } from "../kern/materialien.js";
@@ -860,7 +861,7 @@ function baueEbene(f) {
 const vorher = (f) => { const i = f ? doc.features.indexOf(f) : -1; return doc.features.slice(0, i < 0 ? doc.features.length : i); };
 const SCHNAPP = { F: "Gewählte Körperfläche", E: "Gewählte Körperkante", V: "Gewählter Körperpunkt" };
 const mitWert = (liste, wert) => (wert && !liste.some(([w]) => w === wert) ? [...liste, [wert, SCHNAPP[wert[0]] || wert]] : liste);
-const ebenenOpt = (f, wert) => mitWert([...Object.entries(EBENEN).map(([k, e]) => [k, e.name]), ...vorher(f).filter((x) => x.typ === "ebene" && x !== f).map((x) => [x.id, x.name])], wert);
+const ebenenOpt = (f, wert) => mitWert([...Object.entries(EBENEN).filter(([k]) => !k.startsWith("frei:") || k === wert).map(([k, e]) => [k, e.name]), ...vorher(f).filter((x) => x.typ === "ebene" && x !== f).map((x) => [x.id, x.name])], wert);
 function kantenListe(f) {
   const l = [["A:X", "X-Achse"], ["A:Y", "Y-Achse"], ["A:Z", "Z-Achse"], ...vorher(f).filter((x) => x.typ === "achse" && x._achse && x !== f).map((x) => [`X:${x.id}`, x.name])];
   for (const sk of vorher(f).filter((x) => x.typ === "skizze"))
@@ -1306,7 +1307,13 @@ function regen() { // Nähte brauchen die Lage beider Bleche: ändert sich der W
   nahtWinkelGeaendert = false; regenEinmal();
   if (nahtWinkelGeaendert && regenTiefe === 0) { regenTiefe = 1; try { nahtWinkelGeaendert = false; regenEinmal(); } finally { regenTiefe = 0; } }
 }
+// Frei platzierte Querschnittsebenen (f.ebeneFrei = {o,u,v}) als eigene Ebene «frei:<id>» (Massaufnahme-Import: Lage nach Grundriss)
+function freieEbenenRegistrieren() {
+  for (const k of Object.keys(EBENEN)) if (k.startsWith("frei:")) delete EBENEN[k];
+  for (const f of doc.features) if (f.ebeneFrei) { const { o, u, v } = f.ebeneFrei; EBENEN["frei:" + f.id] = { name: "Frei (Massaufnahme)", o, u, v, n: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] }; }
+}
 function regenEinmal() {
+  freieEbenenRegistrieren();
   leeren(modell); bilder.clear(); try { kollisionen.children.forEach((o) => o.geometry.dispose()); kollisionen.clear(); } catch {}
   // Verwendete Materialien ins Projekt schreiben, damit es auf jedem Gerät gleich rechnet
   const benutzt = [...new Set(doc.features.map((f) => f.material).filter(Boolean))].map(material);
@@ -1339,6 +1346,10 @@ function regenEinmal() {
   };
   doc.features.forEach((f) => (f._faktor = 1));
   let platz = 0; // Vorlagen und freie Profile haben keine Lage: nebeneinander aufreihen statt übereinander
+  // Frei platziertes Profil: die Ecklinie (Schnitt der Schenkel k und k+1) liegt im Ursprung der Ebene
+const freiVersatz = (res, frei) => { const l = schenkelLinien(res), a = l[frei.achse ?? 1], b = l[(frei.achse ?? 1) + 1]; if (!a) return [0, 0];
+  let p = a.p2; if (b) { const d1 = [a.p2[0] - a.p1[0], a.p2[1] - a.p1[1]], d2 = [b.p2[0] - b.p1[0], b.p2[1] - b.p1[1]], k = d1[0] * d2[1] - d1[1] * d2[0]; if (Math.abs(k) > 1e-9) { const t = ((b.p1[0] - a.p1[0]) * d2[1] - (b.p1[1] - a.p1[1]) * d2[0]) / k; p = [a.p1[0] + t * d1[0], a.p1[1] + t * d1[1]]; } }
+  return [-p[0], -p[1]]; };
   const daneben = (res) => { const g = grenzen(polylinie(res.pfad)), v = [platz - g.x0, 0]; platz += g.x1 - g.x0 + einst.skizze.abstand; return v; };
   const P = (() => { const r = parameterWerte(doc.parameter || []); return r.werte; })();
   const aus = new Set();
@@ -1467,7 +1478,7 @@ function regenEinmal() {
         const { start, ops } = profilErweitern(v.bau(f.params, m), profilErweiterungen(f, m), m);
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
-        if (!f.versteckt) { const vz = daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
+        if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       } else if (f.typ === "flaeche") {
         f._bleche = null; f._teile = null; f._mitAbwicklung = false;
@@ -1618,7 +1629,7 @@ function regenEinmal() {
         const { start, ops } = profilErweitern(freiesProfil(f.start, f.zeilen, m), profilErweiterungen(f, m), m);
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
-        if (!f.versteckt) { const vz = daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
+        if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       }
     } catch (e) { f._fehler = e.message; }
@@ -2585,9 +2596,7 @@ function profilDialog(f) {
       if (!r.ok) return say(r.fehler.join(" "));
       if (!r.geaendert) return say("Keine neuere Messung – Stand der App ist unverändert.");
       if (abweichungen(f, material(f.material)?.t).length && !confirm("Das Bauteil wurde im CAD geändert. Mit den neuen Messwerten der App überschreiben?")) return say("Abgebrochen.");
-      Object.assign(f, r.neu); if (!r.neu.gehrung) delete f.gehrung;
-      const mm = einst.materialien.find((x) => x.t === +r.staerke);
-      if (mm) f.material = mm.id;
+      const mm = messungAnwenden(f, r);
       neu(); status(mm ? "Bauteil mit den aktuellen Messwerten der App aktualisiert." : `Bauteil aktualisiert – aber kein Material mit ${r.staerke} mm vorhanden, Material bitte prüfen.`);
     } catch (x) { say(x.art === "netz" ? "Keine Verbindung zur App." : x.message || String(x)); }
   };
@@ -7525,11 +7534,18 @@ $("wOeffnen").onclick = () => dateiWahl($("wOeffnen"), [
   ["pc", pc ? "Vom PC öffnen" : "Vom Gerät öffnen", "Projektdatei (.sdcad) wählen", projektOeffnen]]);
 // ------------------------------------------------------------ Konto & Cloud (Spengler-Digital-App)
 function setzeAuftrag({ nr, objekt, appProjekt }) { doc.nr = nr; doc.objekt = objekt; if (appProjekt) doc.appProjekt = appProjekt; else delete doc.appProjekt; $("aNr").value = nr; $("aObjekt").value = objekt; auftragAnzeige(); speichern(); if (appProjekt) ablage?.sicherstellen(); } // Projekt zugeordnet: Cloud-Ordner anlegen (falls es sie noch nicht gibt)
-const neuesProfilAus = ({ name, zeilen, laenge, stueck, staerke, herkunft, notiz, gehrung }) => {
+// Neue Messwerte (Ergebnis von aktualisiereAusMessung) auf ein Bauteil anwenden; Material über die Blechstärke. Rückgabe: gefundenes Material oder undefined
+function messungAnwenden(f, r) {
+  for (const [k, v] of Object.entries(r.neu)) if (v !== undefined) f[k] = v;
+  if (!r.neu.gehrung) delete f.gehrung; if (r.neu.ebeneFrei) f.ebene = "frei:" + f.id;
+  const mm = einst.materialien.find((x) => x.t === +r.staerke); if (mm) f.material = mm.id; return mm;
+}
+const neuesProfilAus = ({ name, zeilen, laenge, stueck, staerke, herkunft, notiz, gehrung, start, ebeneFrei, frei, komponente }) => {
     const gefunden = staerke > 0 && einst.materialien.find((x) => x.t === +staerke);
     const m = gefunden || einst.materialien.find((x) => x.id === neuMaterial()) || einst.materialien[0];
     if (staerke > 0 && !gefunden) status(`Achtung: Kein Material mit ${staerke} mm Stärke vorhanden – «${m.name}» (${m.t} mm) verwendet. Bitte Material prüfen.`);
-    const f = { id: neueId(), typ: "profil", name, start: 0, zeilen: zeilen.length ? zeilen : [{ L: 100, winkel: 0, art: "abkanten" }], material: m.id, laenge: laenge > 0 ? +laenge : einst.neu.laenge, stueck: stueck > 0 ? +stueck : 1, richtung: "eine", ebene: einst.neu.ebene, ...(herkunft ? { herkunft } : {}), ...(notiz ? { notiz } : {}), ...(gehrung ? { gehrung } : {}) };
+    const f = { id: neueId(), typ: "profil", name, start: 0, zeilen: zeilen.length ? zeilen : [{ L: 100, winkel: 0, art: "abkanten" }], material: m.id, laenge: laenge > 0 ? +laenge : einst.neu.laenge, stueck: stueck > 0 ? +stueck : 1, richtung: "eine", ebene: einst.neu.ebene, ...(herkunft ? { herkunft } : {}), ...(notiz ? { notiz } : {}), ...(gehrung ? { gehrung } : {}), ...(start ? { start } : {}), ...(komponente ? { komponente } : {}) };
+    if (ebeneFrei) { f.ebeneFrei = ebeneFrei; f.frei = frei || { achse: 1 }; f.ebene = "frei:" + f.id; }
     einfuegen(f); regen(); waehle(f.id); return f; };
 const cloud = cloudModul({
   esc, status, getEinst: () => einst, setEinst: (e) => { einst = e; if (entwurf) entwurf = JSON.parse(JSON.stringify(einst)); }, einstSpeichern, getDoc: () => doc, regen,
@@ -7544,6 +7560,11 @@ const cloud = cloudModul({
 const projekte = projekteModul({ esc, status, getDoc: () => doc, speichern, neuesProfil: (a) => neuesProfilAus(a), client: () => cloud.client, angemeldet: () => cloud.angemeldet,
   setzeAuftrag, zumKonto: () => { if (dlg) $("dAbbrechen").click(); entwurf = JSON.parse(JSON.stringify(einst)); einstRegister = "konto"; zeigeEinst(); $("einst").hidden = false; } });
 projekte.binden();
+const massaufnahme = massaufnahmeModul({ esc, status, getDoc: () => doc, speichern, client: () => cloud.client, angemeldet: () => cloud.angemeldet, regen, neuesProfil: (a) => neuesProfilAus(a),
+  dicke: (f) => material(f.material)?.t, wendeAn: (f, r) => { const mm = messungAnwenden(f, r); if (!mm) status(`Kein Material mit ${r.staerke} mm vorhanden – Material von «${f.name}» bitte prüfen.`); },
+  zumKonto: () => { if (dlg) $("dAbbrechen").click(); entwurf = JSON.parse(JSON.stringify(einst)); einstRegister = "konto"; zeigeEinst(); $("einst").hidden = false; } });
+massaufnahme.binden();
+$("wMassaufnahme").onclick = () => { if (dlg) $("dAbbrechen").click(); massaufnahme.oeffnen(); };
 const ablage = ablageModul({ esc, status, getDoc: () => doc, client: () => cloud.client, angemeldet: () => cloud.angemeldet, projektText: () => JSON.stringify(doc, (k, v) => (k.startsWith("_") ? undefined : v), 1), ladeProjektText: (x) => ladeProjekt(x), herunterladen });
 ablage.binden();
 $("wAblage").onclick = () => { if (dlg) $("dAbbrechen").click(); ablage.oeffnen(); };

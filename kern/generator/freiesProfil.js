@@ -1,21 +1,23 @@
 // Produktgenerator «Freies Profil»: Import-Umschlag (kern/austausch.js) → Profil-Features für das CAD.
 // Ein Feature je verschiedene Länge (Stück = Anzahl gleicher Segmente). Die Herkunft bleibt am Feature (`herkunft`),
 // die Originalschenkel werden darin eingefroren, damit spätere CAD-Änderungen erkennbar sind (Messwert ≠ CAD-Parameter).
-import { zeilenAusSchenkel } from "../cloud/appformat.js";
 import { pruefe } from "../austausch.js";
 
 export function erzeuge(umschlag) {
   const p = pruefe(umschlag);
   if (!p.ok || !p.cad) return { ok: false, fehler: p.ok ? ["Kein Generator für diese Art."] : p.fehler, warnungen: p.warnungen, teile: [] };
-  const c = p.cad, zeilen = zeilenAusSchenkel(c.schenkel.map((s) => ({ laenge: s.laenge_mm, winkel: s.winkel_grad })));
+  // Richtung wie in der App-Zeichnung: dort zählt der Winkel im Uhrzeigersinn (Bildschirm, y nach unten), im CAD gegen den Uhrzeigersinn
+  // → alle Winkel mit umgekehrtem Vorzeichen; Winkel des 1. Schenkels = Startrichtung (0° = waagerecht nach rechts), wie in der App.
+  const c = p.cad, sch = c.schenkel, start = sch[0].winkel_grad ? -sch[0].winkel_grad : 0;
+  const zeilen = sch.map((x, i) => { const aw = i < sch.length - 1 ? sch[i + 1].winkel_grad : 0, w = Math.abs(aw) === 180 ? aw : (-aw || 0); return { L: x.laenge_mm, winkel: w, art: Math.abs(w) === 180 ? "umschlag" : "abkanten" }; });
   const gruppen = new Map();
   for (const l of c.laengen_mm.length ? c.laengen_mm : [null]) gruppen.set(l, (gruppen.get(l) || 0) + 1);
   const basis = umschlag.titel || "Freies Profil";
   const teile = [...gruppen].map(([laenge, stueck], i, a) => ({
     name: a.length > 1 ? `${basis} ${laenge ?? "?"} mm` : basis,
-    zeilen: JSON.parse(JSON.stringify(zeilen)), laenge, stueck, staerke: c.dicke_mm,
+    start, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge, stueck, staerke: c.dicke_mm,
     herkunft: { system: umschlag.quelle.system, messaufnahmeId: umschlag.quelle.id, projektId: umschlag.projekt.id, schema: umschlag.schema, version: umschlag.version,
-      stand: umschlag.quelle.aktualisiert, staerke: c.dicke_mm, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge, stueck },
+      stand: umschlag.quelle.aktualisiert, staerke: c.dicke_mm, start, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge, stueck },
   }));
   return { ok: true, fehler: [], warnungen: p.warnungen, teile };
 }
@@ -28,6 +30,7 @@ export function abweichungen(f, dicke = null) {
   else f.zeilen.forEach((z, i) => { const o = h.zeilen[i];
     if (z.L !== o.L) d.push(`Schenkel ${i + 1}: ${o.L} → ${z.L} mm`);
     if ((z.winkel || 0) !== (o.winkel || 0)) d.push(`Winkel ${i + 1}: ${o.winkel}° → ${z.winkel}°`); });
+  if (h.start != null && (f.start || 0) !== (h.start || 0)) d.push(`Startwinkel: ${h.start}° → ${f.start || 0}°`);
   if (h.laenge != null && f.laenge !== h.laenge) d.push(`Länge: ${h.laenge} → ${f.laenge} mm`);
   if (dicke != null && h.staerke != null && Math.abs(dicke - h.staerke) > 1e-9) d.push(`Blechstärke: ${h.staerke} → ${dicke} mm`);
   return d;

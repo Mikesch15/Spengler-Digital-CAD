@@ -444,6 +444,11 @@ fieldset { border: 1px solid var(--line); } legend { color: var(--accent); font-
 .massliste { list-style: none; margin: 6px 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); }
 .massliste li { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; } .massliste li:last-child { border-bottom: 0; }
 .massliste small { color: var(--muted); font-size: var(--fs-xs); } .massliste small.fehler { color: var(--fehler); } .massliste small.warn { color: var(--warn); }
+svg.grundriss { width: 100%; max-width: 340px; display: block; margin: var(--sp-2) 0 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-s); }
+svg.grundriss .gl { stroke: var(--fg); stroke-width: 2.6; stroke-linecap: round; } svg.grundriss .gd { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+svg.grundriss .gn { fill: var(--muted); font: 600 9px var(--font-body); text-anchor: middle; } svg.grundriss .gs { fill: var(--ok); }
+svg.grundriss .ge { stroke: var(--panel); stroke-width: 1.5; } svg.grundriss .ge.innen, .mm.innen { fill: var(--accent); background: var(--accent); } svg.grundriss .ge.aussen, .mm.aussen { fill: var(--warn); background: var(--warn); }
+.grlegende { display: block; } .mm { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: baseline; margin: 0 2px 0 6px; }
 .mkopf { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .mmarke { font: 600 var(--fs-xs) var(--font-body); color: var(--on-accent); border-radius: var(--r-s); padding: 0 6px; line-height: 18px; background: var(--accent); }
 .mmarke.ok { background: var(--ok); } .mmarke.warn { background: var(--warn); } .mmarke.fehler { background: var(--fehler); } .mmarke.grau { background: var(--muted); }
@@ -1074,6 +1079,7 @@ body.stiftpalette .stiftleiste { display: flex; }
       </div>
       <div class="mgr" data-titel="Cloud und Projekte">
       <button class="wz" id="wAblage" title="Modelle, Exporte und Pläne in der Cloud: Projekte › Jahr › Projekt › Modelle / Exporte / Pläne"><svg viewBox="0 0 24 24"><path class="f" d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 8.5 4.8 4.8 0 0 0 7 18z"/></svg><span><b>Cloud-Ablage</b><small>Modelle, Exporte, Pläne</small></span></button>
+      <button class="wz" id="wMassaufnahme" title="Massaufnahmen der Spengler-Digital-App holen, prüfen und als Bauteile erzeugen"><svg viewBox="0 0 24 24"><path class="f" d="M4 5h16v14H4z"/><path d="M8 5v4M12 5v3M16 5v4M4 12h5"/></svg>Massaufnahme …</button>
       <button class="wz" id="wProjekte" title="Projekte der App anlegen, bearbeiten und diesem Modell zuordnen"><svg viewBox="0 0 24 24"><path class="f" d="M3 6.5h6l2 2.5h10V19H3z"/><path d="M12 12v4.5M9.75 14.25h4.5"/></svg>Projekte …</button>
       </div>
       <div class="mgr" data-titel="Ausgabe">
@@ -1236,6 +1242,10 @@ body.stiftpalette .stiftleiste { display: flex; }
 <div class="modal" id="projekte" hidden><div class="modalbox projbox" role="dialog" aria-labelledby="pjTitel">
   <h3 id="pjTitel">Projekte der App</h3><div class="inhalt" id="pjInhalt"></div>
   <div class="fuss"><span id="pjMeldung" class="hinweis" role="status"></span><button class="knopf" id="pjZu">Schliessen</button></div>
+</div></div>
+<div class="modal" id="massaufnahme" hidden><div class="modalbox projbox" role="dialog" aria-labelledby="maTitel">
+  <h3 id="maTitel">Massaufnahme</h3><div class="inhalt" id="maInhalt"></div>
+  <div class="fuss"><span id="maMeldung" class="hinweis" role="status"></span><button class="knopf" id="maZu">Schliessen</button></div>
 </div></div>
 <div class="modal" id="ablage" hidden><div class="modalbox projbox" role="dialog" aria-labelledby="abTitel">
   <h3 id="abTitel">Cloud-Ablage</h3><div class="inhalt" id="abInhalt"></div>

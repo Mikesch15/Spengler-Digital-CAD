@@ -36,7 +36,7 @@ function freiesProfil(u, f, w) {
     if (!Number.isFinite(a) || Math.abs(a) > 360) f.push(`Schenkel ${i + 1}: Winkel ${x?.winkel}° ist nicht plausibel.`);
     return { laenge_mm: l, winkel_grad: a };
   });
-  if (s[0].winkel_grad !== 0) w.push("Schenkel 1 hat einen Winkel – er dreht das ganze Profil (meist ist 0° gemeint). Die Werte werden unverändert übernommen.");
+  if (s[0].winkel_grad !== 0) w.push("Schenkel 1 hat einen Winkel – er dreht das ganze Profil (meist ist 0° gemeint). Übernommen als Startwinkel, wie in der App-Zeichnung.");
   const t = u.material.staerke_mm;
   if (t == null || !(t >= 0.2 && t <= 5)) f.push(`Blechstärke ${t ?? "fehlt"} mm fehlt oder ist nicht plausibel (0.2–5 mm).`);
   const segs = Array.isArray(m.segmente) ? m.segmente.map((x) => zahl(x?.laenge)).filter((x) => x > 0) : [];
@@ -66,7 +66,7 @@ function einlaufblech(u, f, w) {
     return { laenge_mm: l, winkel_grad: zahl(x?.winkel ?? 0) || 0, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts };
   }) : [];
   if (!st.length) f.push("Keine Stücke erfasst.");
-  if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: 45°-Schnitt an der Ecklinie (Mass A). Ob die Ecke innen oder aussen liegt, steht nicht in der Aufnahme – aussen angenommen, im Bauteil umschaltbar.");
+  if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: Schnitt durch die Ecklinie (Mass A), Innen-/Aussenecke aus dem Grundriss der Aufnahme.");
   if (um >= 0 && um <= 100) w.push(`Umschlag oben/unten ist in der Aufnahme nicht gespeichert – je ${Math.round(um * 5) / 10} mm angenommen (Summe ${um} mm aus Abwicklung − Mass A − Restbreite).`);
   if (f.length) return null;
   return { schenkel: [], dicke_mm: t, mass_a_mm: A, winkel_grad: wi, rest_mm: rb, abwicklung_mm: ab, umschlag_mm: um / 2, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length };

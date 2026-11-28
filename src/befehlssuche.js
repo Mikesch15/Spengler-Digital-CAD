@@ -6,7 +6,7 @@ const SYNONYME = {
   wFlaeche: "flächenblech abwicklung kanten", wKehle: "kehle grat", wDachAuto: "dach haus gebäude sparren ziegel neigung", wDachBleche: "traufblech ortgang first grat kehle spengler brücke",
   wEindeckung: "ziegel eindecken schuppen", wDachElement: "dachfenster velux kamin", wLukarne: "gaube lukarne", wEbene: "konstruktionsebene", wMessen: "abstand messen",
   wKollision: "kollision durchdringung", wSchnitt: "schnittanalyse schneiden", wPlan: "plan zeichnung blatt ansichten drucken pdf", wSpeichern: "sichern", wOeffnen: "laden projekt",
-  wNeu: "neues projekt leer", wDrucken: "stückliste werkstattblatt", wAblage: "cloud ablage", wProjekte: "auftrag objekt projekte", wEinst: "einstellungen materialien", wHilfe: "hilfe anleitung tastenkürzel",
+  wNeu: "neues projekt leer", wDrucken: "stückliste werkstattblatt", wAblage: "cloud ablage", wProjekte: "auftrag objekt projekte", wMassaufnahme: "massaufnahme app import bauteile einlaufblech profil grundriss", wEinst: "einstellungen materialien", wHilfe: "hilfe anleitung tastenkürzel",
   wParameter: "formeln parameter variablen", w2D_: "",
 };
 const GRUPPEN = { koerper: "Körper", blech: "Blech", dach: "Dach", kanten: "Kanten", aendern: "Ändern", pruefen: "Prüfen", datei: "Datei", einfuegen: "Einfügen", formen: "Formen", skaendern: "Skizze ändern", werkstatt: "Werkstatt" };
