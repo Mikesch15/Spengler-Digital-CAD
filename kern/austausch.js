@@ -63,13 +63,14 @@ function einlaufblech(u, f, w) {
   const st = Array.isArray(m.pieces) ? m.pieces.map((x, i) => {
     const l = zahl(x?.laenge);
     if (!(l > 0) || l > 20000) f.push(`Stück ${i + 1}: Länge ${x?.laenge} mm ist nicht plausibel.`);
-    return { laenge_mm: l, winkel_grad: zahl(x?.winkel ?? 0) || 0, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts };
+    const wk = zahl(x?.winkel ?? 0) || 0; if (Math.abs(wk) >= 180) f.push(`Stück ${i + 1}: Eckwinkel ${wk}° ist nicht möglich (nur −180° … 180°, ohne die Grenzen).`);
+    return { laenge_mm: l, stoss_mm: zahl(x?.stossStoss) || 0, winkel_grad: wk, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts };
   }) : [];
   if (!st.length) f.push("Keine Stücke erfasst.");
   if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: Schnitt durch die Ecklinie (Mass A), Innen-/Aussenecke aus dem Grundriss der Aufnahme.");
   if (um >= 0 && um <= 100) w.push(`Umschlag oben/unten ist in der Aufnahme nicht gespeichert – je ${Math.round(um * 5) / 10} mm angenommen (Summe ${um} mm aus Abwicklung − Mass A − Restbreite).`);
   if (f.length) return null;
-  return { schenkel: [], dicke_mm: t, mass_a_mm: A, winkel_grad: wi, rest_mm: rb, abwicklung_mm: ab, umschlag_mm: um / 2, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length };
+  return { schenkel: [], dicke_mm: t, mass_a_mm: A, mass_a_eng_mm: zahl(m.massAEng) > 0 ? zahl(m.massAEng) : Math.max(0, A - 2), enge_seite: m.engeSeite === "links" ? "links" : "rechts", winkel_grad: wi, rest_mm: rb, abwicklung_mm: ab, umschlag_mm: um / 2, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length };
 }
 
 // Prüft einen Umschlag. Ergebnis: { ok, fehler[], warnungen[], cad } – cad nur wenn ok. Nie werfen.

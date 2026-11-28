@@ -2,7 +2,7 @@
 // Alles in einem Fenster: Projekt wählen → Aufnahmen mit Status und Grundriss → Bauteile erzeugen / im Modell aktualisieren.
 import { ausAppZeile, status as impStatus } from "../kern/austausch.js";
 import { erzeuge, abweichungen, aktualisiereAusMessung } from "../kern/generator/index.js";
-import { grundriss } from "../kern/grundriss.js";
+import { grundrissSvg } from "./grundrissansicht.js";
 
 const STUFE = { bereit: ["✔ bereit", "ok"], warnung: ["⚠ Warnung", "warn"], fehler: ["✖ fehlerhaft", "fehler"], ohneGenerator: ["○ noch kein Generator", "grau"] };
 
@@ -12,23 +12,7 @@ export function massaufnahmeModul(ctx) {
   const fehlerText = (e) => e?.art === "netz" ? "Keine Verbindung zur App – bitte später erneut versuchen." : e?.message || String(e);
   const bauteileVon = (id) => ctx.getDoc().features.filter((f) => f.herkunft?.messaufnahmeId === id);
 
-  // Grundriss der Aufnahme als Skizze im Stil des CAD (Linien in Textfarbe, Ecken in Akzent/Warnfarbe, Dachseite rechts der Laufrichtung gestrichelt)
-  function grundrissSvg(u) {
-    const p = impStatus(u).cad; if (!p?.stuecke) return "";
-    const g = grundriss(p.stuecke), pts = g.flatMap((s) => [s.start, s.ende]);
-    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x0), h = Math.max(1, Math.max(...ys) - y0);
-    const B = 300, H = 170, pad = 16, sc = Math.min((B - 2 * pad) / w, (H - 2 * pad) / h), T = ([x, y]) => [pad + (x - x0) * sc + ((B - 2 * pad) - w * sc) / 2, pad + (y - y0) * sc + ((H - 2 * pad) - h * sc) / 2];
-    let l = "", ecken = "", nr = "";
-    for (const s of g) {
-      const [a, b] = [T(s.start), T(s.ende)], dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, rx = -dy / n * 5, ry = dx / n * 5; // rechts der Laufrichtung (y nach unten)
-      l += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" class="gl"/><line x1="${(a[0] + rx).toFixed(1)}" y1="${(a[1] + ry).toFixed(1)}" x2="${(b[0] + rx).toFixed(1)}" y2="${(b[1] + ry).toFixed(1)}" class="gd"/>`;
-      if (g.length <= 12) nr += `<text x="${((a[0] + b[0]) / 2 - rx * 2).toFixed(1)}" y="${((a[1] + b[1]) / 2 - ry * 2 + 3).toFixed(1)}" class="gn">${s.i + 1}</text>`;
-      if (s.eckeEnde) ecken += `<circle cx="${b[0].toFixed(1)}" cy="${b[1].toFixed(1)}" r="4.5" class="ge ${s.eckeEnde.typ}"/>`;
-    }
-    const a0 = T(g[0].start);
-    return `<svg class="grundriss" viewBox="0 0 ${B} ${H}" role="img" aria-label="Grundriss der Massaufnahme">${l}${ecken}${nr}<circle cx="${a0[0].toFixed(1)}" cy="${a0[1].toFixed(1)}" r="3" class="gs"/></svg>
-      <small class="grlegende"><span class="mm innen"></span> Innenecke <span class="mm aussen"></span> Aussenecke · gestrichelt = Dachseite (rechts der Laufrichtung) · Punkt = Anfang</small>`;
-  }
+  const grundrissSvgVon = (u) => grundrissSvg(impStatus(u).cad?.stuecke);
 
   function karte(u) {
     const s = impStatus(u), [t, k] = STUFE[s.stufe], teile = bauteileVon(u.quelle.id), id = esc(u.quelle.id);
@@ -37,7 +21,7 @@ export function massaufnahmeModul(ctx) {
     return `<li><div class="mkopf"><b>${esc(u.titel || u.art)}</b><span class="mmarke ${k}">${t}</span>${teile.length ? `<span class="mmarke grau">${teile.length} im Modell${abw ? `, ${abw} geändert` : ""}</span>` : ""}</div>
       <small>${esc(u.art)} · ID ${id}${info ? " · " + esc(info) : ""}</small>
       ${[...s.fehler, ...s.warnungen].map((x) => `<small class="mbefund ${s.ok ? "warn" : "fehler"}">${esc(x)}</small>`).join("")}
-      ${grundrissSvg(u)}
+      ${grundrissSvgVon(u)}
       ${s.ok ? `<div class="mknoepfe">${s.cad ? (teile.length ? `<button class="knopf klein haupt" data-ma="aktualisieren" data-mid="${id}">Im Modell aktualisieren</button><button class="knopf klein" data-ma="erzeugen" data-mid="${id}">Nochmals erzeugen</button>` : `<button class="knopf klein haupt" data-ma="erzeugen" data-mid="${id}">Bauteile erzeugen</button>`) : `<button class="knopf klein" data-ma="merken" data-mid="${id}">Ins Modell übernehmen</button>`}</div>` : ""}</li>`;
   }
 

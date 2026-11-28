@@ -305,13 +305,15 @@
     {
       "muster": "kern/generator/",
       "tests": [
-        "massimport"
+        "massimport",
+        "steckende"
       ]
     },
     {
       "muster": "src/massaufnahme.js",
       "tests": [
-        "massimport"
+        "massimport",
+        "steckende"
       ]
     }
   ]

@@ -15,9 +15,17 @@ export function erzeuge(umschlag) {
     { L: c.rest_mm, winkel: 180, art: "umschlag" },
     { L: u, winkel: 0, art: "abkanten" },
   ];
-  const plan = grundriss(c.stuecke), n = plan.length, basis = umschlag.titel || "Einlaufblech";
+  const plan = grundriss(c.stuecke, [0, 0], { stoss: true }), n = plan.length, basis = umschlag.titel || "Einlaufblech";
+  // Steckende: an jedem geraden Stoss steckt ein Ende (enges Mass A − 2 mm, um die Blechdicke nach innen versetzt) in das Folgestück.
+  // Montage von links (enge Seite rechts) = Stückende steckt; sonst steckt der Stückanfang des Folgestücks.
+  const dA = Math.max(0, c.mass_a_mm - c.mass_a_eng_mm), steckVon = (i) => {
+    const s = plan[i];
+    if (s.ueberlappung > 0 && c.enge_seite === "rechts") return { seite: "ende", laenge: s.ueberlappung, dA };
+    const v = plan[i - 1]; if (v && v.ueberlappung > 0 && c.enge_seite === "links") return { seite: "start", laenge: v.ueberlappung, dA };
+    return null;
+  };
   const teile = plan.map((s, i) => {
-    const st = c.stuecke[i], gehr = {};
+    const st = c.stuecke[i], gehr = {}, steck = steckVon(i);
     // Gehrung rechts = Stückende in Laufrichtung (Ebene liegt dort: z = 0 → "start"); links = Stückanfang (z = Länge → "ende")
     for (const [flag, ecke, seite] of [[st.gehrung_rechts, s.eckeEnde, "start"], [st.gehrung_links, s.eckeStart, "ende"]]) {
       if (!flag) continue;
@@ -27,12 +35,13 @@ export function erzeuge(umschlag) {
     const gehrung = gehr.start || gehr.ende ? { achse: 1, winkel: gehr.winkel ?? 45, start: gehr.start ?? null, ende: gehr.ende ?? null } : null;
     const art = (e) => (e ? (e.typ === "innen" ? "Innenecke" : "Aussenecke") : "");
     const notiz = gehrung ? `Gehrung ${gehrung.winkel}°: ${[st.gehrung_links && s.eckeStart ? "Anfang " + art(s.eckeStart) : "", st.gehrung_rechts && s.eckeEnde ? "Ende " + art(s.eckeEnde) : ""].filter(Boolean).join(", ")} (aus dem Grundriss der Massaufnahme).` : "";
+    const steckNotiz = steck ? `Steckende am ${steck.seite === "ende" ? "Stückende" : "Stückanfang"}: ${steck.laenge} mm lang, Mass A − ${steck.dA} mm, um die Blechdicke nach innen versetzt (steckt ins Nachbarstück).` : "";
     return {
-      name: `${basis} ${i + 1}/${n} · ${s.laenge} mm`, komponente: `${basis} (Massaufnahme ${umschlag.quelle.id})`,
-      start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, staerke: c.dicke_mm, notiz,
-      ebeneFrei: ebeneStueck(s), frei: { achse: 1 }, gehrung,
+      name: `${basis} ${i + 1}/${n} · ${s.laenge} mm`, blattname: `${basis} · ${s.laenge} mm${gehrung ? " · Gehrung" : ""}${steck ? " · Steckende " + (steck.seite === "ende" ? "hinten" : "vorn") : ""}`, komponente: `${basis} (Massaufnahme ${umschlag.quelle.id})`,
+      start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, staerke: c.dicke_mm, notiz: [notiz, steckNotiz].filter(Boolean).join(" "),
+      ebeneFrei: ebeneStueck(s), frei: { achse: 1 }, gehrung, steck,
       herkunft: { system: umschlag.quelle.system, messaufnahmeId: umschlag.quelle.id, projektId: umschlag.projekt.id, schema: umschlag.schema, version: umschlag.version,
-        stand: umschlag.quelle.aktualisiert, art: umschlag.art, schluessel: "#" + i, staerke: c.dicke_mm, start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, gehrung },
+        stand: umschlag.quelle.aktualisiert, art: umschlag.art, schluessel: "#" + i, staerke: c.dicke_mm, start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, gehrung, steck },
     };
   });
   return { ok: true, fehler: [], warnungen: warn.filter((w) => !/Gehrung: 45°-Schnitt|Stücke mit Gehrung/.test(w)), teile, plan };

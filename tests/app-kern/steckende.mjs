@@ -1,0 +1,26 @@
+// App-Test Steckenden (Stossüberlappung Einlaufblech): ineinander gesteckte Enden berühren sich nicht (Durchdringungsschutz schneidet nichts zurück);
+// ohne Steckende überschneiden sich dieselben Stücke (Gegenprobe). node tests/app-kern/steckende.mjs (nach node build.mjs)
+import { createServer } from "node:http"; import { readFileSync } from "node:fs"; import { createRequire } from "node:module"; import { extname, join, resolve } from "node:path";
+import { ausAppZeile } from "../../kern/austausch.js"; import { erzeuge } from "../../kern/generator/index.js";
+const dist = resolve("dist"), { chromium } = createRequire(import.meta.url)("playwright");
+const typ = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };
+const srv = createServer((q, a) => { let p, d; try { p = q.url === "/" ? "index.html" : decodeURIComponent(q.url.slice(1).split("?")[0]); d = readFileSync(join(dist, p)); } catch { a.writeHead(404); a.end(); return; } a.writeHead(200, { "content-type": typ[extname(p)] || "application/octet-stream" }); a.end(d); }).listen(process.env.PORT || 8776);
+let fehler = 0; const ok = (c, t) => { console.log(`${c ? "✓" : "✗"} ${t}`); if (!c) fehler++; };
+const z = JSON.parse(readFileSync("test/daten/app-einlaufblech-98.json")), T = erzeuge(ausAppZeile(z)).teile;
+const mat = { id: "z", name: "Z", t: 0.7, ri: 1, k: 0.4, dichte: 7.2 };
+const mk = (ohneSteck) => ({ objekt: "S", nr: "1", zaehler: 30, materialien: [mat], features: T.map((t, i) => ({ id: "p" + i, typ: "profil", name: t.name, start: t.start, zeilen: t.zeilen, material: "z", laenge: t.laenge, stueck: 1, richtung: "eine", ebene: "frei:p" + i, ebeneFrei: t.ebeneFrei, frei: t.frei, ...(t.gehrung ? { gehrung: t.gehrung } : {}), ...(t.steck && !ohneSteck ? { steck: t.steck } : {}) })) });
+const b = await chromium.launch(), pr = [];
+const lauf = async (d) => { const s = await b.newPage({ viewport: { width: 1280, height: 800 } }); s.on("pageerror", (e) => pr.push(e.message));
+  await s.addInitScript(([doc, m]) => { localStorage.setItem("sdcad-doc-0.2", JSON.stringify(doc)); localStorage.setItem("sdcad-einstellungen", JSON.stringify({ materialien: [m], programm: { kern: "occt" } })); }, [d, mat]);
+  await s.goto("http://localhost:" + (process.env.PORT || 8776) + "/index.html?test");
+  await s.waitForFunction(() => /Exakt aus dem CAD-Kern|CAD-Kern:/.test(document.getElementById("status").textContent), null, { timeout: 90000 }); await s.waitForTimeout(800);
+  const r = await s.evaluate(() => ({ st: document.getElementById("status").textContent, k: window.sdcadTest.koerper().map((k) => [String(k.fid), Math.abs(k.volumen)]) })); await s.close(); return r; };
+const mit = await lauf(mk(false)), ohne = await lauf(mk(true));
+ok(/Exakt aus dem CAD-Kern: 7 Körper/.test(mit.st) && !/zurückgeschnitten/.test(mit.st), `mit Steckenden: 7 exakte Körper, nichts zurückgeschnitten (${mit.st})`);
+ok(/zurückgeschnitten/.test(ohne.st), `Gegenprobe ohne Steckenden: Überschneidung wird erkannt (${ohne.st})`);
+const vol = (r, id) => r.k.find(([f]) => f === id)?.[1] ?? 0;
+ok(vol(ohne, "p0") - vol(mit, "p0") > 60 && vol(ohne, "p0") - vol(mit, "p0") < 130, `Steckende ist um Mass A − 2 auf 70 mm schmaler (Δ ${(vol(ohne, "p0") - vol(mit, "p0")).toFixed(0)} mm³, erwartet ≈ 98)`);
+ok(Math.abs(vol(mit, "p1") - vol(mit, "p0")) < 5, "Jedes gerade Stück mit Steckende hat gleiches Volumen (Länge 2070)");
+ok(pr.length === 0, "keine Seitenfehler " + pr.join(" | "));
+await b.close(); srv.close();
+console.log(fehler ? `${fehler} Fehler` : "Steckenden (App): alle Prüfungen bestanden"); process.exit(fehler ? 1 : 0);

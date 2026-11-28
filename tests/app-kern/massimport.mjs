@@ -32,7 +32,7 @@ await s.route("**/nfgryuzkpwjfmdlmevuy.supabase.co/**", async (r) => {
   }
   return j(404, {});
 });
-await s.addInitScript(() => { localStorage.setItem("sdcad-doc-0.2", JSON.stringify({ objekt: "Muster, Bern", nr: "2026-001", zaehler: 5, features: [] })); localStorage.setItem("sdcad-einstellungen", JSON.stringify({ materialien: [{ id: "zink07", name: "Titanzink 0.70", t: 0.7, ri: 1.0, k: 0.4, dichte: 7.2 }, { id: "zink06", name: "Titanzink 0.60", t: 0.6, ri: 1.0, k: 0.4, dichte: 7.2 }] })); });
+await s.addInitScript(() => { localStorage.setItem("sdcad-doc-0.2", JSON.stringify({ objekt: "Muster, Bern", nr: "2026-001", zaehler: 5, features: [] })); localStorage.setItem("sdcad-einstellungen", JSON.stringify({ materialien: [{ id: "zink07", name: "Titanzink 0.70", t: 0.7, ri: 1.0, k: 0.4, dichte: 7.2 }, { id: "zink06", name: "Titanzink 0.60", t: 0.6, ri: 1.0, k: 0.4, dichte: 7.2 }], programm: { kern: "occt" } })); });
 await s.goto("http://localhost:" + (process.env.PORT || 8775) + "/index.html?test"); await s.waitForTimeout(800);
 // ohne Anmeldung
 await s.click("#aProjektWahl"); ok(/Anmeldung nötig/.test(await s.textContent("#pjInhalt")), "Ohne Anmeldung: Hinweis und Weg zum Konto");
@@ -64,7 +64,7 @@ const x = await ausdehnung(g4.id), y = await ausdehnung(ef[0].id);
 const spanne = (a) => a.map(([lo, hi]) => hi - lo);
 ok(Math.abs(Math.max(...spanne(y)) - 2070) < 1.5, `Gerades Stück: Länge ${Math.max(...spanne(y)).toFixed(1)} = 2070`);
 ok(Math.max(...spanne(x)) < 2170 + 1 && Math.max(...spanne(x)) > 2170 - 120, `Gehrungsstück (Innenecke): ${Math.max(...spanne(x)).toFixed(0)} mm, höchstens Ecklinie (2170 mm)`);
-ok(Math.abs(ef[1].ebeneFrei.o[0] - 4140) < 1e-6, "Stück 2 beginnt am Ende von Stück 1 (Grundriss)");
+ok(Math.abs(ef[1].ebeneFrei.o[0] - 4070) < 1e-6 && ef[0].steck?.seite === "ende" && ef[0].steck.laenge === 70, "Stoss überlappt: Stück 2 beginnt bei 2000, endet bei 4070; Stück 1 hat ein 70-mm-Steckende");
 // Stück 1 liegt in +x: Ausdehnung in x ≈ 2070, in z (Dachseite rechts = +z) ≈ Schenkelbreite
 ok(y[2][1] > 80 && y[2][0] > -5, "Dachseite (Restschenkel) liegt rechts der Laufrichtung (+z)");
 // Dialog: Gehrung Ende umschalten
@@ -77,7 +77,13 @@ const ef2 = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 114);
 ok(ef2.length === 7 && ef2.every((f) => f.zeilen[1].L === 60 && f.zeilen[2].L === 116), "Im Modell aktualisieren: alle 7 Bauteile mit Mass A 60 / Rest 116");
 ok(/7 Bauteil\(e\) aktualisiert/.test(await s.textContent("#maMeldung")), "Meldung: 7 aktualisiert");
 await bild("2-aktualisiert");
+// Werkstattblätter: gleiche Stücke auf einem Blatt, Montageübersicht mit Grundriss
+const bl = await s.evaluate(() => window.sdcadTest.blaetter(false));
+const nBlatt = (bl.match(/<section class="blatt"/g) || []).length, nUeb = (bl.match(/blatt uebersicht/g) || []).length;
+ok(nUeb === 1 && /Montageübersicht/.test(bl) && /class="pos"/.test(bl), "Druck: eine Montageübersicht mit Grundriss, Positionen als Marken");
+ok(nBlatt >= 3 && nBlatt < 9, `Druck: gleiche Stücke zusammengefasst (${nBlatt} Blätter + Übersicht für 7 Einlaufbleche + 2 Profile)`);
 await s.click("#maZu"); await s.waitForTimeout(500); await s.click("text=Iso"); await s.waitForTimeout(400); await s.click("text=Alles"); await s.waitForTimeout(1200); await bild("3-modell");
 if (SHOT) { await s.evaluate(() => window.sdcadTest.setzeKamera([9300, 900, 1100], [8380, 0, 150])); await s.waitForTimeout(700); await bild("4-ecke-innen"); await s.evaluate(() => window.sdcadTest.setzeKamera([7600, 900, -900], [8380, 0, 150])); await s.waitForTimeout(700); await bild("5-ecke-aussen-seite"); }
+if (SHOT) { await s.evaluate((h) => { document.getElementById("druck").innerHTML = h; }, bl); await s.emulateMedia({ media: "print" }); await s.setViewportSize({ width: 794, height: 1123 }); await s.waitForTimeout(500); await s.screenshot({ path: SHOT + "/6-blaetter.png", fullPage: true }); await s.emulateMedia({ media: "screen" }); await s.setViewportSize({ width: 1280, height: 800 }); await s.evaluate(() => { document.getElementById("druck").innerHTML = ""; }); }
 ok(!probleme.length, "Keine Skriptfehler " + probleme.join("|"));
 await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Massimport: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

@@ -2,14 +2,18 @@
 // `winkel` = Richtungsänderung NACH dem Stück in Grad, positiv = im Uhrzeigersinn (Bildschirm, y nach unten) = Rechtsknick
 // in Laufrichtung. Das Profil liegt (wie in der Schnittzeichnung der App: Wand links, Dachschräge rechts) auf der RECHTEN Seite
 // der Laufrichtung → Rechtsknick = Innenecke, Linksknick = Aussenecke. Rein.
-export function grundriss(stuecke, start = [0, 0]) {
+// opt.stoss = true: gerade Stösse überlappen (Folgestück beginnt um die Stoss/Stoss-Länge weiter, nicht am Stückende); an Gehrungsecken
+// und Knicken beginnt das Folgestück am Stückende (Ecklinie). Standard (false) = Grundriss der App: Ende an Ende.
+export function grundriss(stuecke, start = [0, 0], opt = {}) {
   let x = start[0], y = start[1], dir = 0;
   const out = [];
   stuecke.forEach((p, i) => {
-    const l = Number(p.laenge_mm ?? p.laenge) || 0, w = Number(p.winkel_grad ?? p.winkel) || 0, rad = (dir * Math.PI) / 180;
-    const a = [x, y], b = [x + l * Math.cos(rad), y + l * Math.sin(rad)];
-    out.push({ i, start: a, ende: b, richtung: dir, laenge: l, winkelNach: w });
-    x = b[0]; y = b[1]; dir += w;
+    const l = Number(p.laenge_mm ?? p.laenge) || 0, w = Number(p.winkel_grad ?? p.winkel) || 0, rad = (dir * Math.PI) / 180, st = Number(p.stoss_mm ?? p.stossStoss) || 0;
+    const a = [x, y], b = [a[0] + l * Math.cos(rad), a[1] + l * Math.sin(rad)];
+    const gerade = opt.stoss && w === 0 && st > 0 && st < l && i < stuecke.length - 1 && !(p.gehrung_rechts ?? p.gehrungRechts);
+    out.push({ i, start: a, ende: b, richtung: dir, laenge: l, winkelNach: w, ueberlappung: gerade ? l - st : 0 });
+    if (gerade) { x = a[0] + st * Math.cos(rad); y = a[1] + st * Math.sin(rad); } else { x = b[0]; y = b[1]; }
+    dir += w;
   });
   // Ecken: Gehrung rechts am Stück i (Winkel ≠ 0) bildet mit dem Folgestück eine Ecke
   out.forEach((s, i) => {
