@@ -22,9 +22,10 @@ export function erzeuge(umschlag) {
     const gehr = (g.gehrung_links ? " Gehrung links" : "") + (g.gehrung_rechts ? " Gehrung rechts" : "");
     return {
       name: `${basis} ${g.laenge_mm} mm${gehr}`, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: g.laenge_mm, stueck: g.n, staerke: c.dicke_mm,
-      notiz: gehr ? `Gehrung noch nicht modelliert:${gehr}.` : "",
+      notiz: gehr ? `Gehrung 45°:${gehr} – Ecke aussen angenommen (im Bauteil umschaltbar).` : "",
+      gehrung: g.gehrung_links || g.gehrung_rechts ? { achse: 1, winkel: 45, start: g.gehrung_links ? { innen: false } : null, ende: g.gehrung_rechts ? { innen: false } : null } : null,
       herkunft: { system: umschlag.quelle.system, messaufnahmeId: umschlag.quelle.id, projektId: umschlag.projekt.id, schema: umschlag.schema, version: umschlag.version,
-        stand: umschlag.quelle.aktualisiert, art: umschlag.art, schluessel, staerke: c.dicke_mm, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: g.laenge_mm, stueck: g.n },
+        stand: umschlag.quelle.aktualisiert, art: umschlag.art, schluessel, staerke: c.dicke_mm, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: g.laenge_mm, stueck: g.n, gehrung: g.gehrung_links || g.gehrung_rechts ? { achse: 1, winkel: 45, start: g.gehrung_links ? { innen: false } : null, ende: g.gehrung_rechts ? { innen: false } : null } : null },
     };
   });
   return { ok: true, fehler: [], warnungen: p.warnungen, teile };

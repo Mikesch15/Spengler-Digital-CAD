@@ -39,6 +39,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from "three-bvh-csg";
 import { berechne, kontur, polylinie, grenzen, versatzLinie } from "../kern/geometrie.js";
 import { VORLAGEN, VORLAGE, standardwerte, freiesProfil, profilErweitern, alsZeilen } from "../kern/profile.js";
+import { gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume } from "../kern/profilGehrung.js";
 import { abweichungen, aktualisiereAusMessung } from "../kern/generator/index.js";
 import { ausAppZeile } from "../kern/austausch.js";
 import { MATERIALIEN, LAGER, quelle, kFaktorAusProbe } from "../kern/materialien.js";
@@ -676,6 +677,21 @@ function stirnAnhaengen(f, m, ebeneRef, versatz) {
   for (const mesh of stirnMeshes(f, ebeneRef, versatz, zweiseitig(f, "laenge", "laenge2"), darstellungVon(f, m))) { mesh.userData.stirn = true; modell.add(mesh); } // Stirnlaschen bleiben Netz (der exakte Kern kennt sie noch nicht) – sie dürfen nicht durch den exakten Körper verschwinden
 }
 // Wand an der Ecklinie einer Quetschfalte schneiden: Endpunkte des Profils an der Stirn werden entlang der Länge auf die Schnittebene durch die Ecke O gelegt
+const vorKette = (...hooks) => { const h = hooks.filter(Boolean); return h.length ? (geo) => h.forEach((x) => x(geo)) : null; };
+// Gehrung an den Enden des Profils (f.gehrung, siehe kern/profilGehrung.js): Endflächen-Punkte entlang der Länge verschieben → exakte Schrägschnittebene
+function gehrungVor(f, versatz, zw) {
+  const g = f.gehrung; if (!g || !(g.start || g.ende) || !f._res) return null;
+  const a = gehrungAchse(f._res, g.achse ?? 1); if (!a) return null;
+  const rueck = rueckVersatz(zw.richtung, zw.tiefe), w = g.winkel ?? 45;
+  return (geo) => {
+    const P = geo.attributes.position;
+    for (const [ende, zz] of [["start", -rueck], ["ende", zw.tiefe - rueck]]) {
+      if (!g[ende]) continue; const vz = gehrungVz(a, ende, !!g[ende].innen);
+      for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i) - zz) < 1e-6) P.setZ(i, zz + zVerschiebung(a, vz, w, P.getX(i), P.getY(i), versatz));
+    }
+    P.needsUpdate = true; geo.computeVertexNormals();
+  };
+}
 function stirnWandVor(f, versatz, zw) {
   const qs = (f._stirn || []).flatMap((l) => l.quetschListe || []); if (!qs.length) return null;
   const rueck = rueckVersatz(zw.richtung, zw.tiefe), mitte = polylinie(f._res.pfad, 6).map(([x, y]) => [x + versatz[0], y + versatz[1]]);
@@ -1451,7 +1467,7 @@ function regenEinmal() {
         const { start, ops } = profilErweitern(v.bau(f.params, m), profilErweiterungen(f, m), m);
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
-        if (!f.versteckt) { const vz = daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")))); }
+        if (!f.versteckt) { const vz = daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       } else if (f.typ === "flaeche") {
         f._bleche = null; f._teile = null; f._mitAbwicklung = false;
@@ -1602,7 +1618,7 @@ function regenEinmal() {
         const { start, ops } = profilErweitern(freiesProfil(f.start, f.zeilen, m), profilErweiterungen(f, m), m);
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
-        if (!f.versteckt) { const vz = daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")))); }
+        if (!f.versteckt) { const vz = daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       }
     } catch (e) { f._fehler = e.message; }
@@ -2515,6 +2531,7 @@ function vorlageDialog(f) {
 }
 
 // Freies Profil: Schenkel als Tabelle, Winkel jeweils nach dem Schenkel
+const GEHRUNG_OPT = [["", "keine"], ["aussen", "Ecke aussen (Folgeschenkel länger)"], ["innen", "Ecke innen (Folgeschenkel kürzer)"]];
 function profilDialog(f) {
   const istNeu = !f;
   f ||= { id: neueId(), typ: "profil", name: "Profil " + (doc.features.filter((x) => x.typ === "profil").length + 1), start: 0,
@@ -2527,14 +2544,19 @@ function profilDialog(f) {
     { id: "laenge", label: "Länge", einheit: "mm", wert: f.laenge },
     { id: "richtung", label: "Richtung", optionen: RICHTUNGEN, wert: f.richtung || "eine" },
     ...zweiFeld(f, "laenge"),
+    { id: "gehrStart", label: "Gehrung Anfang (45°)", optionen: GEHRUNG_OPT, wert: f.gehrung?.start ? (f.gehrung.start.innen ? "innen" : "aussen") : "" },
+    { id: "gehrEnde", label: "Gehrung Ende (45°)", optionen: GEHRUNG_OPT, wert: f.gehrung?.ende ? (f.gehrung.ende.innen ? "innen" : "aussen") : "" },
+    ...(f.gehrung?.start || f.gehrung?.ende ? [{ id: "gehrAchse", label: "Gehrung an Schenkel Nr.", wert: (f.gehrung.achse ?? 1) + 1 }] : []),
     ...bisFelder(f),
     { id: "stueck", label: "Stück", wert: f.stueck ?? 1 },
     { id: "notiz", label: "Notiz", text: true, wert: f.notiz ?? "" },
     { id: "ebene", label: "Querschnitt in", wahl: "ebene", optionen: ebenenOpt(f, f.ebene), wert: f.ebene },
   ];
   const setze = (f, w) => {
-    const { eigene, ...rest } = w;
+    const { eigene, gehrStart, gehrEnde, gehrAchse, ...rest } = w;
     Object.assign(f, rest, { name: w.name.trim() || f.name, start: Number.isFinite(w.start) ? w.start : 0 });
+    if (gehrStart || gehrEnde) f.gehrung = { winkel: 45, ...(f.gehrung || {}), achse: Number.isFinite(gehrAchse) && gehrAchse >= 1 ? Math.round(gehrAchse) - 1 : (f.gehrung?.achse ?? 1), start: gehrStart ? { innen: gehrStart === "innen" } : null, ende: gehrEnde ? { innen: gehrEnde === "innen" } : null };
+    else delete f.gehrung;
     if (eigene !== "" && eigene != null && einst.vorlagen[+eigene]) { // Schenkel aus der eigenen Vorlage übernehmen
       const v = einst.vorlagen[+eigene];
       Object.assign(f, { name: v.name, start: v.start, zeilen: JSON.parse(JSON.stringify(v.zeilen)) });
@@ -2563,7 +2585,7 @@ function profilDialog(f) {
       if (!r.ok) return say(r.fehler.join(" "));
       if (!r.geaendert) return say("Keine neuere Messung – Stand der App ist unverändert.");
       if (abweichungen(f, material(f.material)?.t).length && !confirm("Das Bauteil wurde im CAD geändert. Mit den neuen Messwerten der App überschreiben?")) return say("Abgebrochen.");
-      Object.assign(f, r.neu);
+      Object.assign(f, r.neu); if (!r.neu.gehrung) delete f.gehrung;
       const mm = einst.materialien.find((x) => x.t === +r.staerke);
       if (mm) f.material = mm.id;
       neu(); status(mm ? "Bauteil mit den aktuellen Messwerten der App aktualisiert." : `Bauteil aktualisiert – aber kein Material mit ${r.staerke} mm vorhanden, Material bitte prüfen.`);
@@ -7503,11 +7525,11 @@ $("wOeffnen").onclick = () => dateiWahl($("wOeffnen"), [
   ["pc", pc ? "Vom PC öffnen" : "Vom Gerät öffnen", "Projektdatei (.sdcad) wählen", projektOeffnen]]);
 // ------------------------------------------------------------ Konto & Cloud (Spengler-Digital-App)
 function setzeAuftrag({ nr, objekt, appProjekt }) { doc.nr = nr; doc.objekt = objekt; if (appProjekt) doc.appProjekt = appProjekt; else delete doc.appProjekt; $("aNr").value = nr; $("aObjekt").value = objekt; auftragAnzeige(); speichern(); if (appProjekt) ablage?.sicherstellen(); } // Projekt zugeordnet: Cloud-Ordner anlegen (falls es sie noch nicht gibt)
-const neuesProfilAus = ({ name, zeilen, laenge, stueck, staerke, herkunft, notiz }) => {
+const neuesProfilAus = ({ name, zeilen, laenge, stueck, staerke, herkunft, notiz, gehrung }) => {
     const gefunden = staerke > 0 && einst.materialien.find((x) => x.t === +staerke);
     const m = gefunden || einst.materialien.find((x) => x.id === neuMaterial()) || einst.materialien[0];
     if (staerke > 0 && !gefunden) status(`Achtung: Kein Material mit ${staerke} mm Stärke vorhanden – «${m.name}» (${m.t} mm) verwendet. Bitte Material prüfen.`);
-    const f = { id: neueId(), typ: "profil", name, start: 0, zeilen: zeilen.length ? zeilen : [{ L: 100, winkel: 0, art: "abkanten" }], material: m.id, laenge: laenge > 0 ? +laenge : einst.neu.laenge, stueck: stueck > 0 ? +stueck : 1, richtung: "eine", ebene: einst.neu.ebene, ...(herkunft ? { herkunft } : {}), ...(notiz ? { notiz } : {}) };
+    const f = { id: neueId(), typ: "profil", name, start: 0, zeilen: zeilen.length ? zeilen : [{ L: 100, winkel: 0, art: "abkanten" }], material: m.id, laenge: laenge > 0 ? +laenge : einst.neu.laenge, stueck: stueck > 0 ? +stueck : 1, richtung: "eine", ebene: einst.neu.ebene, ...(herkunft ? { herkunft } : {}), ...(notiz ? { notiz } : {}), ...(gehrung ? { gehrung } : {}) };
     einfuegen(f); regen(); waehle(f.id); return f; };
 const cloud = cloudModul({
   esc, status, getEinst: () => einst, setEinst: (e) => { einst = e; if (entwurf) entwurf = JSON.parse(JSON.stringify(einst)); }, einstSpeichern, getDoc: () => doc, regen,
@@ -7611,7 +7633,12 @@ const kernFehlerText = (e) => e?.code === "NICHT_GELADEN" ? `Der CAD-Kern konnte
 async function exaktKoerper(f) {
   const m = material(f.material);
   const { kommando, soll } = blechTeilKommando({ res: f._res, t: m.t, ebene: f._kernLage.ebene, laenge: zweiseitig(f, "laenge", "laenge2").tiefe, richtung: zweiseitig(f, "laenge", "laenge2").richtung, versatz: f._kernLage.versatz });
-  const { id } = await kern().ausfuehren(kommando);
+  let { id } = await kern().ausfuehren(kommando);
+  if (f.gehrung && (f.gehrung.start || f.gehrung.ende)) { // Gehrung: Halbräume schneiden die Enden schräg ab
+    const zw = zweiseitig(f, "laenge", "laenge2"), z0 = -rueckVersatz(zw.richtung, zw.tiefe);
+    for (const h of gehrungHalbraeume({ res: f._res, gehrung: f.gehrung, ebene: f._kernLage.ebene, versatz: f._kernLage.versatz, zStart: z0, zEnde: z0 + zw.tiefe })) id = (await kern().ausfuehren({ op: "halbraum", ziel: id, ...h })).id;
+    soll.volumen = null;
+  }
   return { id, soll, m };
 }
 async function stepExakt() {
@@ -7624,6 +7651,7 @@ async function pruefe3D(f, aus) {
   try {
     const k = await exaktKoerper(f); id = k.id;
     const e = await kern().ausfuehren({ op: "eigenschaften", ziel: id });
+    if (f.gehrung && (f.gehrung.start || f.gehrung.ende)) { aus.textContent = `Körper ${e.gueltig ? "gültig" : "UNGÜLTIG"} · Zuschnitt-Prüfung gilt nicht für Teile mit Gehrung`; aus.className = e.gueltig ? "hinweis" : "fehler"; return; }
     const z = zuschnittAusVolumen(e.volumen, k.m.t, laengeVon(f), k.m.k, k.soll.theta), d = z - f._res.zuschnitt;
     const gut = e.gueltig && e.geschlossen && Math.abs(d) < 1e-3;
     aus.textContent = `${gut ? "✓" : "⚠"} Körper ${e.gueltig ? "gültig" : "UNGÜLTIG"} · Zuschnitt aus 3D ${z.toFixed(3)} mm, Abwicklung ${f._res.zuschnitt.toFixed(3)} mm (Δ ${d.toFixed(4)})`;

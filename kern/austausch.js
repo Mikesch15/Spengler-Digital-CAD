@@ -66,7 +66,7 @@ function einlaufblech(u, f, w) {
     return { laenge_mm: l, winkel_grad: zahl(x?.winkel ?? 0) || 0, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts };
   }) : [];
   if (!st.length) f.push("Keine Stücke erfasst.");
-  if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: die Gehrungsschnitte sind im Bauteil noch nicht umgesetzt (gerade Enden).");
+  if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: 45°-Schnitt an der Ecklinie (Mass A). Ob die Ecke innen oder aussen liegt, steht nicht in der Aufnahme – aussen angenommen, im Bauteil umschaltbar.");
   if (um >= 0 && um <= 100) w.push(`Umschlag oben/unten ist in der Aufnahme nicht gespeichert – je ${Math.round(um * 5) / 10} mm angenommen (Summe ${um} mm aus Abwicklung − Mass A − Restbreite).`);
   if (f.length) return null;
   return { schenkel: [], dicke_mm: t, mass_a_mm: A, winkel_grad: wi, rest_mm: rb, abwicklung_mm: ab, umschlag_mm: um / 2, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length };

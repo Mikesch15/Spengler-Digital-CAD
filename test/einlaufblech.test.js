@@ -15,6 +15,8 @@ ok(r.ok && r.teile.length === 4, "4 Teile: 2070 ×4, 2170 Gehrung rechts, 2170 G
 const g = r.teile.find((t) => t.laenge === 2070);
 ok(g.stueck === 4 && g.staerke === 0.7 && g.zeilen.length === 4, "2070 mm: 4 Stück, 0.7 mm, 4 Schenkel");
 ok(g.zeilen[0].art === "umschlag" && g.zeilen[2].art === "umschlag" && g.zeilen[1].winkel === -60 && g.zeilen[1].L === 50 && g.zeilen[2].L === 126, "Profil: Umschlag · A 50 · Biegung 180°−120° · Rest 126 · Umschlag");
+const gl = r.teile.find((t) => t.herkunft.schluessel.endsWith("|L")), gr = r.teile.find((t) => t.herkunft.schluessel.endsWith("|R"));
+ok(gl.gehrung.start && !gl.gehrung.ende && gr.gehrung.ende && !gr.gehrung.start && gr.gehrung.achse === 1 && g.gehrung === null, "Gehrung: links = Anfang, rechts = Ende, Achse Schenkel A, gerade Teile ohne");
 ok(r.teile.filter((t) => t.laenge === 2170).length === 2 && r.teile.every((t) => t.herkunft.messaufnahmeId === 98 && t.herkunft.schluessel), "Gehrungsstücke getrennt, Herkunft mit Schlüssel");
 // CAD-Zuschnitt darf die gewählte Abwicklung (Streifenbreite 200) nicht überschreiten
 const m = { t: 0.7, ri: 1, k: 0.4 }, { start, ops } = freiesProfil(0, g.zeilen, m), res = berechne(start, ops, m.t, m.ri, m.k);

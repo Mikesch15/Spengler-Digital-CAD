@@ -21,5 +21,7 @@
 - Ein Bauteil je Stücklänge (+ Gehrungsseite), Stück = Anzahl. Länge = `pieces[].laenge` (inkl. Überlappung/Endzugabe der App).
 - Die App speichert die Umschläge nicht (Firmeneinstellung): Umschlag gesamt = Abwicklung − Mass A − Restbreite, je zur Hälfte oben/unten angenommen (Warnung).
 - CAD-Zuschnitt (mit Biegezugaben) weicht leicht von der App-«Abwicklung» ab (Referenz: 200.3 vs 200 mm), die App summiert nur Schenkel.
-- Nicht umgesetzt: Gehrungsschnitte an den Stückenden (Teile bekommen Notiz), Winkel der Eckstücke, Montage von links/rechts (enges Mass A), GAVA-Haltebleche, Stossüberlappung als Geometrie.
+- Gehrung (`kern/profilGehrung.js`, Test `test/profilgehrung.test.js`): `f.gehrung = {achse, winkel 45, start/ende: {innen}}`. Schnittebene enthält die Ecklinie (Schenkel A); die Länge gilt auf der Ecklinie, der Folgeschenkel (Restbreite) wird bei «Ecke aussen» länger, bei «Ecke innen» kürzer (±Schenkelbreite bei 45°). Netz: Endflächen-Punkte verschoben; exakter Kern: Halbräume. Im Profil-Dialog umschaltbar. Annahme: die App speichert nicht, ob die Ecke innen/aussen liegt → «aussen» voreingestellt (Warnung).
+- Zuschnitt-Prüfung gegen 3D (`pruefe3D`) gilt nicht für Teile mit Gehrung.
+- Nicht umgesetzt: Winkel der Eckstücke (immer 45°-Gehrung für 90°-Ecken), Montage von links/rechts (enges Mass A), GAVA-Haltebleche, Stossüberlappung als Geometrie.
 - Alle Teile eines Imports liegen am gleichen Ursprung übereinander (wie beim freien Profil) – Anordnung steht noch aus.

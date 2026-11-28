@@ -78,7 +78,20 @@ await s.locator('[data-pj-aktion="bauteil"][data-mid="114"]').scrollIntoViewIfNe
 await s.click('[data-pj-aktion="bauteil"][data-mid="114"]'); await s.waitForTimeout(1800);
 const d3 = await s.evaluate(() => window.sdcadTest.dok()), ef = d3.features.filter((f) => f.typ === "profil" && f.herkunft?.messaufnahmeId === 114);
 ok(ef.length === 4 && ef.find((f) => f.laenge === 2070)?.stueck === 4 && ef.every((f) => f.zeilen.length === 4), "Einlaufblech: 4 Profile (2070 ×4, 2 Gehrungsstücke, 1600)");
-ok(ef.filter((f) => /Gehrung/.test(f.notiz || "")).length === 2, "Gehrungsstücke tragen den Hinweis «noch nicht modelliert»");
+ok(ef.filter((f) => f.gehrung && /Gehrung/.test(f.notiz || "")).length === 2, "Gehrungsstücke tragen f.gehrung und den Hinweis «Ecke aussen angenommen»");
+await s.waitForTimeout(2500);
+const ausdehnung = (id) => s.evaluate((i) => { const P = window.sdcadTest.meshPunkte(i).map((q) => (Array.isArray(q) ? q : [q.x, q.y, q.z])); return [0, 1, 2].map((k) => Math.max(...P.map((q) => q[k])) - Math.min(...P.map((q) => q[k]))); }, id);
+const gR = ef.find((f) => f.gehrung?.ende), gerade = ef.find((f) => !f.gehrung && f.laenge === 2070);
+const eR = (await ausdehnung(gR.id)).reduce((a, b) => Math.max(a, b)), eG = (await ausdehnung(gerade.id)).reduce((a, b) => Math.max(a, b));
+ok(Math.abs(eG - 2070) < 1 && eR > gR.laenge + 80 && eR < gR.laenge + 130, `Gehrung Ende aussen: Teil um die Schenkelbreite länger als die Ecklinie (${eR.toFixed(0)} statt ${gR.laenge}), gerades Teil unverändert (${eG.toFixed(0)})`);
+// Ecke aussen → innen im Dialog umschalten: Teil wird kürzer (Folgeschenkel kürzer statt länger)
+await s.evaluate(() => document.getElementById("dOk")?.click()); await s.waitForTimeout(500);
+await s.evaluate((id) => window.sdcadTest.bearbeite(id), gR.id); await s.waitForTimeout(800);
+ok(await s.inputValue("#d_gehrEnde") === "aussen", "Dialog: Gehrung Ende = «Ecke aussen» (angenommen)");
+await s.selectOption("#d_gehrEnde", "innen"); await s.waitForTimeout(3500);
+const eI = (await ausdehnung(gR.id)).reduce((a, b) => Math.max(a, b));
+ok(eI < gR.laenge + 2 && eI > gR.laenge - 2, `Ecke innen: Teil endet auf der Ecklinie (${eI.toFixed(0)} statt ${eR.toFixed(0)})`);
+await s.click("#dOk"); await s.waitForTimeout(500);
 await s.evaluate((id) => window.sdcadTest.waehle(id), ef[0].id); await s.waitForTimeout(800); await bild("6-einlaufblech-im-modell");
 ok(!probleme.length, "Keine Skriptfehler " + probleme.join("|"));
 await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Massimport: alle Tests bestanden"); process.exit(fehler ? 1 : 0);
