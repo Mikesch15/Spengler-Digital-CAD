@@ -42,8 +42,10 @@ export async function occtKern({ wasmUrl } = {}) {
     return new R.Plane(e.ursprung ?? [0, 0, 0], e.x, e.n);
   };
   const zeichne = (profil, schliessen = true) => {
-    let p = R.draw(profil.start);
+    let p = R.draw(profil.start), cur = profil.start;
     for (const s of profil.segmente) {
+      const sehne = Math.hypot(s.bis[0] - cur[0], s.bis[1] - cur[1]); cur = s.bis;
+      if (sehne < 1e-7 && !s.ellipse) continue;   // Segment der Länge 0 (z. B. Bogen einer 0°-Biegung): OCCT bricht damit ab, es trägt nichts zum Profil bei
       if (s.bogenMitte) p = p.threePointsArcTo(s.bis, s.bogenMitte);
       else if (s.bezier) p = p.cubicBezierCurveTo(s.bis, s.bezier[0], s.bezier[1]);
       else if (s.ellipse) p = p.ellipseTo(s.bis, s.ellipse.rx, s.ellipse.ry, (s.ellipse.w * 180) / Math.PI, false, true);

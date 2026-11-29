@@ -407,6 +407,12 @@ const sch = (l) => ({ typ: "schenkel", L: l }), bg = (w, r = null, modus = "shar
   ok(h2 - h1 <= 16 * 2 ** 20, `Kein Speicherwachstum über 300 Zyklen (WASM-Heap ${(h1 / 2 ** 20).toFixed(0)} → ${(h2 / 2 ** 20).toFixed(0)} MB)`);
 }
 
+// Segmente der Länge 0 (Bogen einer 0°-Biegung, doppelte Punkte) brechen die Extrusion nicht mehr ab (Falz-/Saumprofile)
+{
+  const prof = { start: [0, 0], segmente: [{ bis: [10, 0] }, { bis: [10, 0], bogenMitte: [10, 0] }, { bis: [10 + 1e-12, 0] }, { bis: [10, 5] }, { bis: [0, 5] }] };
+  const e = await eig((await x({ op: "extrusion", profil: prof, ebene: { ursprung: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] }, hoehe: 2 })).id);
+  ok(e.gueltig && nahe(e.volumen, 100), `Extrusion mit Segmenten der Länge 0: Volumen ${e.volumen}`);
+}
 // Spirale (Schraubenfeder) und Verbund
 {
   const sp = (await x({ op: "spirale", radius: 20, steigung: 10, windungen: 3, draht: 3 })).id, e = await eig(sp), L = Math.sqrt((2 * PI * 20) ** 2 + 100) * 3;
