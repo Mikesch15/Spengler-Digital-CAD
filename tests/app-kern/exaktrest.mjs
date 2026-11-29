@@ -37,6 +37,22 @@ ok(/Exakt aus dem CAD-Kern: 2 Körper/.test(erg.teilen.st) && Math.abs(vt - 2909
 ok(/Exakt aus dem CAD-Kern: 3 Körper/.test(erg.flmuster.st) && !/als Netz/.test(erg.flmuster.st), `Muster am Flächenblech: 3 exakte Körper (${erg.flmuster.st})`);
 const vF = erg.flteilen.k.reduce((a, [, v]) => a + v, 0);
 ok(/Exakt aus dem CAD-Kern: 2 Körper/.test(erg.flteilen.st) && Math.abs(vF - 100 * 100 * 0.7) < 20, `Teilen am Flächenblech: beide Hälften exakt, Summe ${vF.toFixed(0)} mm³ = 100×100×0.7 (${erg.flteilen.st})`);
+// Stirn-Quetschfalte: exakter Körper = Netz-Summe (Wand, Lasche, Falte), Genauigkeit «exakt»
+const sq = (fw, ende, seite, schenkel, pts) => [{ id: "s1", typ: "skizze", name: "Skizze 1", ebene: "XY", elemente: [{ id: 1, art: "linie", pts, geschlossen: false }], bedingungen: [] },
+  { id: "b1", typ: "blech", name: "Blechprofil 1", skizze: "s1", kette: 0, lage: "mitte", material: "z", laenge: 200, stueck: 1, richtung: "eine" },
+  { id: "pk", typ: "profilkante", name: "Flansch Stirn", ziel: "b1", ende, schenkel, wert: { werkzeug: { typ: "flansch", winkel: fw, laenge: 25, radius: 1, bezug: "mitte", seite: 1 } } },
+  { id: "sq", typ: "stirnquetsch", name: "Quetschfalte", ziel: "b1", ende, schenkel, seite, wand: "lasche" }];
+const P90 = [[0, 0], [100, 0], [100, 60]], P120 = [[0, 0], [100, 0], [130, 52]];
+const lauf = async (fs, kernAn) => { const s2 = await b.newPage({ viewport: { width: 1280, height: 800 } }); s2.on("pageerror", (e) => prob.push(e.message));
+  await s2.addInitScript(([d, m, k]) => { localStorage.setItem("sdcad-doc-0.2", JSON.stringify(d)); localStorage.setItem("sdcad-einstellungen", JSON.stringify({ materialien: [m], ...(k ? { programm: { kern: "occt" } } : {}) })); }, [{ objekt: "S", nr: "1", zaehler: 40, materialien: [mat], features: fs }, mat, kernAn]);
+  await s2.goto("http://localhost:" + (process.env.PORT || 8778) + "/index.html?test");
+  if (kernAn) await s2.waitForFunction(() => /Exakt aus dem CAD-Kern|CAD-Kern:/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); else await s2.waitForTimeout(2000);
+  await s2.waitForTimeout(500); const r = await s2.evaluate(() => ({ st: document.getElementById("status").textContent, v: window.sdcadTest.koerper().reduce((a, k) => a + Math.abs(k.volumen), 0), n: window.sdcadTest.koerper().length, g: ["sq", "pk", "b1"].map((i) => window.sdcadTest.genau(i)?.klasse), sn: window.sdcadTest.stirnNetze("b1") })); await s2.close(); return r; };
+for (const [name, fs] of [["90°/S1", sq(90, "S1", "nach", 1, P90)], ["90°/S2 Seite vor", sq(90, "S2", "vor", 2, P90)], ["Biegung 120°", sq(90, "S1", "nach", 1, P120)]]) {
+  const mesh = await lauf(fs, false), ex = await lauf(fs, true);
+  ok(/Exakt aus dem CAD-Kern: 1 Körper/.test(ex.st) && ex.n === 1 && Math.abs(ex.v / mesh.v - 1) < 0.005, `Stirn-Quetschfalte ${name}: exakter Körper ${ex.v.toFixed(0)} mm³ = Netz-Summe ${mesh.v.toFixed(0)} (Δ ${((ex.v / mesh.v - 1) * 100).toFixed(2)} %)`);
+  ok(ex.g.every((k) => k === "exact") && ex.sn === 0, `Stirn-Quetschfalte ${name}: Genauigkeit exakt (${ex.g.join("/")}), kein Netz mehr`);
+}
 ok(prob.length === 0, "keine Seitenfehler " + prob.join(" | "));
 await b.close(); srv.close();
 console.log(fehler ? `${fehler} Fehler` : "Exakt-Rest (App): alle Prüfungen bestanden"); process.exit(fehler ? 1 : 0);

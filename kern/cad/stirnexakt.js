@@ -12,11 +12,17 @@ export function stirnLaschenBau({ laschen, t, ebene: E, versatz = [0, 0], zStart
   const wl = (a) => [0, 1, 2].map((i) => E.u[i] * a[0] + E.v[i] * a[1] + E.n[i] * a[2]), wp = (a) => wl(a).map((x, i) => x + E.o[i]);
   const out = [];
   for (const l of laschen) {
-    if (!l.pfad || l.quetschListe?.length) continue;
+    if (!l.pfad) continue;
     const sg = l.ende === "S1" ? -1 : 1, zz = l.ende === "S1" ? zStart : zEnde, len = hyp(l.p2[0] - l.p1[0], l.p2[1] - l.p1[1]), d = [(l.p2[0] - l.p1[0]) / len, (l.p2[1] - l.p1[1]) / len];
-    const pE = sg > 0 ? l.p2 : l.p1, eyL = [-d[1], d[0]];
+    // Quetschfalte an der Ecke: die Lasche endet in der Ebene durch die Ecklinie (bei der Stirn-Quetschfalte steht sie senkrecht zur Lasche: cot = 0)
+    let xa = 0, xb = len;
+    for (const q of l.quetschListe || []) {
+      if (Math.abs(q.cotLasche) > 1e-6) throw new Error("schräge Stirn-Quetschfalte noch nicht exakt");
+      const zO = (q.S[0] - l.p1[0]) * d[0] + (q.S[1] - l.p1[1]) * d[1]; if (q.seite === "nach") xb = zO; else xa = zO;
+    }
+    const pE = sg > 0 ? [l.p1[0] + d[0] * xb, l.p1[1] + d[1] * xb] : [l.p1[0] + d[0] * xa, l.p1[1] + d[1] * xa], eyL = [-d[1], d[0]];
     // lokale Laschenachsen: x = Fortsetzung der Blechebene (±Länge), y = links der Schenkelrichtung, n = x × y = −sg·d (Extrusion läuft vom Schenkelende zurück)
-    const kommando = { op: "extrusion", profil: blechQuerschnitt({ pfad: l.pfad }, t).profil, hoehe: len, ebene: { ursprung: wp([pE[0] + versatz[0], pE[1] + versatz[1], zz]), x: wl([0, 0, sg]), n: wl([-sg * d[0], -sg * d[1], 0]) } };
+    const kommando = { op: "extrusion", profil: blechQuerschnitt({ pfad: l.pfad }, t).profil, hoehe: xb - xa, ebene: { ursprung: wp([pE[0] + versatz[0], pE[1] + versatz[1], zz]), x: wl([0, 0, sg]), n: wl([-sg * d[0], -sg * d[1], 0]) } };
     const schnitte = [], pkt = (x) => [l.p1[0] + versatz[0] + d[0] * x, l.p1[1] + versatz[1] + d[1] * x, zz];
     if (l.gehrungEnde) {   // Ende (x = len + g(v)): g(v) linear in der Höhe v (Klammer der Ebene bei v ≈ 0 vernachlässigt)
       const g1 = gehrungVersatz(l.gehrungEnde, 1), sl = gehrungVersatz(l.gehrungEnde, 2) - g1;
@@ -29,4 +35,27 @@ export function stirnLaschenBau({ laschen, t, ebene: E, versatz = [0, 0], zStart
     out.push({ ende: l.ende, schenkel: l.schenkel, kommando, schnitte: schnitte.map((s) => ({ punkt: s.punkt, normale: (() => { const n = hyp(...s.normale); return s.normale.map((x) => x / n); })() })) });
   }
   return out;
+}
+
+// Wand an der Stirn-Quetschfalte (Rechnung wie stirnWandVor im Netz, Schnittebene senkrecht: cot = 0): Die Wand reicht an der Ecke um `us` über die Stirn hinaus
+// (Endfläche bei zO), vor der Ecke läuft die Endfläche in einer Rampe über die Biegezone `tangW` zurück zur Stirn. Rückgabe je Stirn: pad (Verlängerung) und Keile
+// (Prismen aus einem Viereck in der (s, zrel)-Ebene), die vom verlängerten Körper abgezogen werden.
+export function stirnWandKeile({ laschen, ebene: E, versatz = [0, 0], zStart, zEnde, gross = 1000 }) {
+  const wl = (a) => [0, 1, 2].map((i) => E.u[i] * a[0] + E.v[i] * a[1] + E.n[i] * a[2]), wp = (a) => wl(a).map((x, i) => x + E.o[i]);
+  const pad = { S1: 0, S2: 0 }, keile = [];
+  for (const l of laschen) for (const q of l.quetschListe || []) {
+    if (Math.abs(q.cotWand) > 1e-6) throw new Error("schräge Stirn-Quetschfalte noch nicht exakt");
+    const S1 = q.ende === "S1", dir = S1 ? -1 : 1, zE = S1 ? zStart : zEnde, us = q.us, tang = Math.max(q.tangW, 1e-6), w = q.wandRichtung;
+    pad[q.ende] = Math.max(pad[q.ende], us);
+    // Schenkelrichtungen weg von der Ecke S: Lasche-Schenkel (−dA bzw. dA je nach Seite) und Wand-Schenkel (aus dem Profil über l.nach/vor bekannt: Gegenrichtung zu w ist der Lasche-Schenkel)
+    const uA = [-q.dA[0] * (q.seite === "nach" ? 1 : -1), -q.dA[1] * (q.seite === "nach" ? 1 : -1)], uB = q.wandSchenkel;
+    for (const u of [uA, uB]) {
+      if (!u) continue;
+      const k = u[0] * w[0] + u[1] * w[1]; if (k > -1e-6) continue;   // out = k·s wächst nicht ins Negative: kein Rückgang der Endfläche
+      const st = tang / -k, X = [u[0], u[1], 0], Yv = [0, 0, dir], n = [u[1] * dir, -u[0] * dir, 0];
+      const O = [q.S[0] + versatz[0] - n[0] * gross, q.S[1] + versatz[1] - n[1] * gross, zE];
+      keile.push({ ende: q.ende, kommando: { op: "extrusion", profil: { start: [gross, 0], segmente: [{ bis: [st, 0] }, { bis: [0, us] }, { bis: [gross, us] }] }, hoehe: 2 * gross, ebene: { ursprung: wp(O), x: wl(X), n: wl(n) } } });
+    }
+  }
+  return { pad, keile };
 }

@@ -16,7 +16,7 @@ export const schlechter = (a, b) => (rang(b) > rang(a) ? b : a);
 const OHNE_KOERPER = new Set(["skizze", "ebene", "achse", "konpunkt", "bild", "parameter"]);
 // Features, die ausschliesslich als Netz entstehen (nicht im exakten Kern vorhanden)
 const NUR_NETZ = {
-  stirnquetsch: "Quetschfalte an der Stirn ist nur als Netz modelliert",
+  stirnquetsch: "Quetschfalte an der Stirn ist nur als Netz modelliert (schräge Falten, Profile mit Gehrung/Verjüngung)",
 };
 // Abhängigkeiten eines Features (IDs anderer Features), soweit sie aus den Feldern ablesbar sind
 export function abhaengigkeiten(f) {
@@ -69,7 +69,7 @@ export function bewerteGenauigkeit({ features, kernAn = false, exakt = new Set()
   for (const f of features) rechne(f);
   // Ergänzungen, die nur als Netz entstehen (Quetschfalte …), machen ihr exaktes Ziel zu «hybrid»
   for (const f of features) {
-    const netzText = NUR_NETZ[f.typ] || (f.typ === "quetschfalte" && !exaktTeil.has(f.id) ? "Quetschfalte ist als Netz modelliert" : null);
+    const netzText = (NUR_NETZ[f.typ] && !exaktTeil.has(f.id)) ? NUR_NETZ[f.typ] : (f.typ === "quetschfalte" && !exaktTeil.has(f.id) ? "Quetschfalte ist als Netz modelliert" : null);
     if (!netzText || !f.ziel || f._aus) continue;
     const z = aus.get(String(f.ziel).split(":")[0]);
     if (z && z.klasse === "exact") { z.klasse = "hybrid"; z.grund = `${f.name || f.typ}: ${netzText}`; z.von = [...z.von, f.id]; }

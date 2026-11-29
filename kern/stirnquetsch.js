@@ -39,7 +39,7 @@ export function stirnQuetsch(res, laschen, st, H) {
   const tab = { "S1-nach": { dn: [0, 1], dp: [-1, 0], f1: "wand" }, "S1-vor": { dn: [1, 0], dp: [0, 1], f1: "lasche" }, "S2-nach": { dn: [-1, 0], dp: [0, -1], f1: "lasche" }, "S2-vor": { dn: [0, -1], dp: [1, 0], f1: "wand" } }[`${st.ende}-${nach ? "nach" : "vor"}`];
   const flach = quetschEckeFlach(V, tab.dn, tab.dp, tab.f1 === "wand" ? flWand : flLasche, tab.f1 === "wand" ? flLasche : flWand);
   // Räumliche Lage im Querschnittssystem des Profils (x, y = Querschnitt, z = Länge)
-  const dA = [(leg.p2[0] - leg.p1[0]) / leg.laenge, (leg.p2[1] - leg.p1[1]) / leg.laenge], S = schnittGeraden(leg.p1, dA, nb.p1, [(nb.p2[0] - nb.p1[0]) / nb.laenge, (nb.p2[1] - nb.p1[1]) / nb.laenge]);
+  const dB = [(nb.p2[0] - nb.p1[0]) / nb.laenge, (nb.p2[1] - nb.p1[1]) / nb.laenge], dA = [(leg.p2[0] - leg.p1[0]) / leg.laenge, (leg.p2[1] - leg.p1[1]) / leg.laenge], S = schnittGeraden(leg.p1, dA, nb.p1, dB);
   if (!S) throw new Error("Quetschfalte: Schenkel und Wand sind parallel");
   const links = [-dA[1], dA[0]], sg = Math.sign(bi.winkel) || 1, Z3 = [links[0] * sg, links[1] * sg, 0];
   const rEnde = nach ? [-dA[0], -dA[1], 0] : [dA[0], dA[1], 0], rBiegung = S1 ? [0, 0, 1] : [0, 0, -1];
@@ -51,5 +51,5 @@ export function stirnQuetsch(res, laschen, st, H) {
   const zus = quetschZuschnitt(90, F1.h, F1.phi, F2.phi, null, F2.h), e = zus.geometrie.eps;
   const cot1 = Math.abs(e[1]) > 1e-9 ? e[0] / -e[1] : 0, cot2 = Math.abs(e[0]) > 1e-9 ? e[1] / -e[0] : 0; // Schnittebene durch die Ecklinie (Grundriss-Spur), senkrecht zur Fläche
   return { st, l, flach, zus, pruefung: faltenPruefen(zus), S, X3, Y3, Z3, tangW, tangL, us: tangL, laschIst1, cotLasche: laschIst1 ? cot1 : cot2, cotWand: laschIst1 ? cot2 : cot1,
-    dA, wandRichtung: nach ? dA : [-dA[0], -dA[1]], sgIn: S1 ? 1 : -1, ende: st.ende, seite: nach ? "nach" : "vor", ri: Math.min(bi.rm, l.einzel.rm) };
+    dA, dB, wandSchenkel: nach ? dB : [-dB[0], -dB[1]], wandRichtung: nach ? dA : [-dA[0], -dA[1]], sgIn: S1 ? 1 : -1, ende: st.ende, seite: nach ? "nach" : "vor", ri: Math.min(bi.rm, l.einzel.rm) };
 }

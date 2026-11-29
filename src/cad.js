@@ -41,7 +41,7 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from "three-bvh
 import { berechne, kontur, polylinie, grenzen, versatzLinie } from "../kern/geometrie.js";
 import { VORLAGEN, VORLAGE, standardwerte, freiesProfil, profilErweitern, alsZeilen } from "../kern/profile.js";
 import { blechQuerschnitt } from "../kern/cad/blech.js";
-import { stirnLaschenBau } from "../kern/cad/stirnexakt.js";
+import { stirnLaschenBau, stirnWandKeile } from "../kern/cad/stirnexakt.js";
 import { qVon, schenkelLinien, ecklinie, steckVersatz, gehrungAchse, vorzeichen as gehrungVz, zVerschiebung, gehrungHalbraeume, gehrungHalbraum, gehrungSchnittEbene } from "../kern/profilGehrung.js";
 import { abweichungen, aktualisiereAusMessung } from "../kern/generator/index.js";
 import { ausAppZeile, status as impStatus } from "../kern/austausch.js";
@@ -627,7 +627,7 @@ function nachAussen(geo) {
 // Stirnflansche (Kante S1 = Anfang, S2 = Ende der Länge): je Lasche ein Querschnitt (u = Fortsetzung der Blechebene, v = Abkantrichtung), über die Schenkellänge gezogen
 function spiegleFlaechen(geo) { for (const n of ["position", "normal", "uv"]) { const a = geo.attributes[n]; if (!a) continue; const sz = a.itemSize; for (let i = 0; i + 2 < a.count; i += 3) for (let k = 0; k < sz; k++) { const x = a.array[(i + 1) * sz + k]; a.array[(i + 1) * sz + k] = a.array[(i + 2) * sz + k]; a.array[(i + 2) * sz + k] = x; } a.needsUpdate = true; } geo.computeVertexNormals(); }
 function stirnMeshes(f, ebeneRef, versatz, zw, farbe) {
-  const rueck = rueckVersatz(zw.richtung, zw.tiefe), meshes = [];
+  const rueck = rueckVersatz(zw.richtung, zw.tiefe), meshes = []; f._sqk = [];
   for (const l of f._stirn || []) {
     const len = Math.hypot(l.p2[0] - l.p1[0], l.p2[1] - l.p1[1]); if (len < 1e-6) continue;
     const d = [(l.p2[0] - l.p1[0]) / len, (l.p2[1] - l.p1[1]) / len], sg = l.ende === "S1" ? -1 : 1, zEnde = l.ende === "S1" ? -rueck : zw.tiefe - rueck;
@@ -656,7 +656,7 @@ function stirnMeshes(f, ebeneRef, versatz, zw, farbe) {
     for (const q of l.quetschListe || []) { // gefaltetes Dreieck an der Ecke (auf der Wand oder der Lasche)
       const m = material(f.material), v3 = (a) => new THREE.Vector3(...a), zO3 = (q.ende === "S1" ? -rueck : zw.tiefe - rueck) - q.sgIn * q.us;
       const FM = basis(ebeneRef).multiply(new THREE.Matrix4().makeBasis(v3(q.X3), v3(q.Y3), v3(q.Z3)).setPosition(q.S[0] + versatz[0], q.S[1] + versatz[1], zO3)), wandId = (q.wand === "wand") === q.laschIst1 ? "wand2" : "wand1";
-      meshes.push(...quetschFaltMeshes(q.zus, wandId, m.t, FM, farbe, f.id));
+      const sammle = []; meshes.push(...quetschFaltMeshes(q.zus, wandId, m.t, FM, farbe, f.id, sammle)); f._sqk.push({ desc: sammle, M: FM });   // Beschreibung der Falte für den exakten Kern
     }
   }
   return meshes;
@@ -7715,15 +7715,44 @@ const kernFehlerText = (e) => e?.code === "NICHT_GELADEN" ? `Der CAD-Kern konnte
 // Exakter Körper eines Blechteils (Vorlage, freies Profil, Blech aus Linienzug) – gleiche Lage wie das Anzeige-Netz
 // Stirnlaschen (Endumschläge, Flansche an den Stirnkanten) im exakten Körper: je Lasche eine Extrusion des Laschenquerschnitts, vereinigt mit dem Blechkörper.
 // Nicht für Stirn-Quetschfalten (bleiben Netz). Am engen Ende eines konischen Stücks wird die Lasche am dortigen (anderen) Querschnitt gerechnet.
-const stirnExaktOk = (f) => f.typ === "profil" && f._stirn?.length && !f._stirn.some((l) => l.quetschListe?.length) && !doc.features.some((x) => x.typ === "stirnquetsch" && x.ziel === f.id && !x._aus);
+const stirnSchraeg = (f) => (f._stirn || []).some((l) => (l.quetschListe || []).some((q) => Math.abs(q.cotLasche) > 1e-6 || Math.abs(q.cotWand) > 1e-6));
+const stirnExaktOk = (f) => (f.typ === "profil" || f.typ === "blech" || f.typ === "vorlage") && f._stirn?.length && !stirnSchraeg(f) && !((f._stirn || []).some((l) => l.quetschListe?.length) && (f.steck || f.gehrung));   // Quetschfalten nur an einfachen Profilen (ohne Verjüngung/Gehrung)
+// Gefaltetes Dreieck der Quetschfalte als exakter Körper (Beschreibung aus quetschFaltMeshes: gleiche Rechnung wie das Netz), in Weltlage (M)
+async function faltenKoerper(desc, M) {
+  const x = (k) => kern().ausfuehren(k); let alle = null;
+  for (const d of desc) {
+    let id;
+    if (d.art === "extr") {
+      const e = d.lage.elements, ax = [e[0], e[1], e[2]], ay = [e[4], e[5], e[6]], az = [e[8], e[9], e[10]], pos = [e[12], e[13], e[14]], vv = [az[1] * ax[2] - az[2] * ax[1], az[2] * ax[0] - az[0] * ax[2], az[0] * ax[1] - az[1] * ax[0]], sp = vv[0] * ay[0] + vv[1] * ay[1] + vv[2] * ay[2] < 0 ? -1 : 1;
+      const kurven = d.shape.curves, pt = (c, tt) => { const q = c.getPoint(tt); return [q.x, sp * q.y]; };
+      const profil = { start: pt(kurven[0], 0), segmente: kurven.map((c) => (c.isLineCurve ? { bis: pt(c, 1) } : { bis: pt(c, 1), bogenMitte: pt(c, 0.5) })) };
+      id = (await x({ op: "extrusion", profil, ebene: { ursprung: pos, x: ax, n: az }, hoehe: d.tiefe })).id;
+      if (d.mitre) id = (await x({ op: "halbraum", ziel: id, punkt: [0, 0, 0], normale: d.mitre.clone().negate().toArray() })).id;
+    } else {
+      id = (await x({ op: "zylinder", r: d.r, h: d.L, basis: d.start.toArray(), achse: d.achse.toArray() })).id;
+      if (d.mitre) id = (await x({ op: "halbraum", ziel: id, punkt: [0, 0, 0], normale: d.mitre.toArray() })).id;
+      id = (await x({ op: "halbraum", ziel: id, punkt: d.top.P.toArray(), normale: d.top.n.toArray() })).id;
+    }
+    alle = alle ? (await x({ op: "boolesch", art: "vereinigen", a: alle, b: id })).id : id;
+  }
+  return alle ? (await x({ op: "matrix", ziel: alle, m: matrixZeilen(M.elements) })).id : null;
+}
+const stirnPad = (f) => { const p = { start: 0, ende: 0 }; if (!stirnExaktOk(f)) return p; for (const l of f._stirn) for (const q of l.quetschListe || []) { const k = q.ende === "S1" ? "start" : "ende"; p[k] = Math.max(p[k], q.us); } return p; };
 async function stirnExaktAnfuegen(f, m, id, sk) {
   const zw = zweiseitig(f, "laenge", "laenge2"), z0 = -rueckVersatz(zw.richtung, zw.tiefe), E = f._kernLage.ebene, vzf = f._kernLage.versatz, enge = sk ? (sk.zEng === 0 ? "S1" : "S2") : null;
   const normal = f._stirn.filter((l) => !sk || l.ende !== enge), amEnge = sk ? stirnLaschen(sk.res2, stirnErweiterungen(f, m).filter((e) => e.ende === enge), m).laschen : [];
   const teile = [...stirnLaschenBau({ laschen: normal, t: m.t, ebene: E, versatz: vzf, zStart: z0, zEnde: z0 + zw.tiefe }), ...(amEnge.length ? stirnLaschenBau({ laschen: amEnge, t: m.t, ebene: E, versatz: sk.vz2, zStart: z0, zEnde: z0 + zw.tiefe }) : [])];
+  if (f._stirn.some((l) => l.quetschListe?.length)) {   // Quetschfalte: Wand reicht an der Ecke über die Stirn (verlängerter Körper); die Keile (Rampe vor der Ecke) werden VOR den Laschen abgezogen
+    const { keile } = stirnWandKeile({ laschen: f._stirn, ebene: E, versatz: vzf, zStart: z0, zEnde: z0 + zw.tiefe });
+    for (const k of keile) id = (await kern().ausfuehren({ op: "boolesch", art: "abziehen", a: id, b: (await kern().ausfuehren(k.kommando)).id })).id;
+  }
   for (const t of teile) {
     let b = (await kern().ausfuehren(t.kommando)).id;
     for (const sc of t.schnitte) b = (await kern().ausfuehren({ op: "halbraum", ziel: b, ...sc })).id;
     id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b })).id;
+  }
+  if (f._stirn.some((l) => l.quetschListe?.length)) {   // gefaltetes Dreieck der Quetschfalte
+    for (const fk of f._sqk || []) { const fb = await faltenKoerper(fk.desc, fk.M); if (fb) id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b: fb })).id; }
   }
   return id;
 }
@@ -7746,7 +7775,7 @@ async function exaktKoerper(f) {
     id = (await kern().ausfuehren({ op: "loft", schnitte: [{ profil: brt.kommando.profil, ebene: brt.kommando.ebene }, { profil: eng.kommando.profil, ebene: eng.kommando.ebene }], regelflaeche: true })).id;
   } else {
     ({ kommando, soll } = blechTeilKommando({ res: f._res, t: m.t, ebene: f._kernLage.ebene, laenge: zweiseitig(f, "laenge", "laenge2").tiefe, richtung: zweiseitig(f, "laenge", "laenge2").richtung, versatz: f._kernLage.versatz }));
-    const pad = gehrungZugabe(f, m);   // Gehrung (Aussenecke): die Extrusion muss über die Ecklinie hinaus reichen, bevor die Halbräume schräg schneiden
+    const pad0 = gehrungZugabe(f, m) || { start: 0, ende: 0 }, sp = stirnPad(f), pad = { start: pad0.start + sp.start, ende: pad0.ende + sp.ende };   // Gehrung (Aussenecke) und Wand an der Stirn-Quetschfalte: die Extrusion muss über die Ecklinie hinaus reichen, bevor die Halbräume schräg schneiden
     if (pad && (pad.start || pad.ende)) { const E = f._kernLage.ebene; kommando = { ...kommando, hoehe: kommando.hoehe + pad.start + pad.ende, ebene: { ...kommando.ebene, ursprung: kommando.ebene.ursprung.map((w, i) => w - E.n[i] * pad.start) } }; }
     id = (await kern().ausfuehren(kommando)).id;
   }
@@ -7882,7 +7911,7 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
       if (!step && lauf !== exaktLauf) return;
       if (f._aus || f._fehler) continue;
       if (["vorlage", "profil", "blech"].includes(f.typ)) {
-        if (f._kernLage && !f.versteckt) { const k = await exaktKoerper(f); ids.push(k.id); blech.set(f.id, k.id); if (k.stirnExakt) { stirnExaktIds.add(f.id); for (const o of modell.children.filter((o) => o.userData.fid === f.id && o.userData.stirn)) { modell.remove(o); o.traverse((c) => c.geometry?.dispose()); } for (const x1 of doc.features) if (x1.typ === "profilkante" && x1.ziel === f.id && (x1.ende === "S1" || x1.ende === "S2")) stirnExaktIds.add(x1.id); } }
+        if (f._kernLage && !f.versteckt) { const k = await exaktKoerper(f); ids.push(k.id); blech.set(f.id, k.id); if (k.stirnExakt) { stirnExaktIds.add(f.id); for (const o of modell.children.filter((o) => o.userData.fid === f.id && o.userData.stirn)) { modell.remove(o); o.traverse((c) => c.geometry?.dispose()); } for (const x1 of doc.features) if ((x1.typ === "profilkante" && (x1.ende === "S1" || x1.ende === "S2") || x1.typ === "stirnquetsch") && x1.ziel === f.id) stirnExaktIds.add(x1.id); } }
       } else if (f.typ === "extrusion" || f.typ === "drehung") {
         const s = finde(f.skizze), op = f.vorgang || "neu";
         let kmd;
