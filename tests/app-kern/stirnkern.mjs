@@ -14,7 +14,7 @@ await s.addInitScript(() => { localStorage.setItem("sdcad-einstellungen", JSON.s
 await s.goto("http://localhost:" + (process.env.PORT || 8797) + "/index.html?test");
 await s.waitForFunction(() => /Exakt aus dem CAD-Kern|CAD-Kern:/.test(document.getElementById("status").textContent), null, { timeout: 90000 }); await s.waitForTimeout(1500);
 const n = await s.evaluate(() => ({ koerper: window.sdcadTest.koerper().filter((k) => k.fid === "b1").length, vol: window.sdcadTest.koerper().filter((k) => k.fid === "b1").reduce((a, k) => a + Math.abs(k.volumen), 0), st: document.getElementById("status").textContent }));
-ok(n.koerper >= 2, `Nach dem exakten Kernlauf bleibt die Stirnlasche sichtbar (${n.koerper} Körper, Volumen ${Math.round(n.vol)})`);
+ok(n.koerper === 1 && /Exakt aus dem CAD-Kern: 1 Körper/.test(n.st) && !/als Netz/.test(n.st), `Nach dem exakten Kernlauf steckt die Stirnlasche im exakten Körper (${n.koerper} Körper, Volumen ${Math.round(n.vol)}, Status: ${n.st.slice(0, 60)})`);
 ok(n.vol > 300 * 0.7 * 160 + 25 * 100 * 0.7 * 0.9, "Volumen enthält die Lasche (> Profil allein)");
 ok(pr.length === 0, "keine Seitenfehler " + pr.join(" | "));
 await b.close(); srv.close();
