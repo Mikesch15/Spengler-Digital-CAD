@@ -98,10 +98,14 @@ export async function occtKern({ wasmUrl } = {}) {
       return alle[aufloesen({ ...ref, art: "flaeche" }, sig)];
     });
   };
+  // Flächen/Kanten: bei Verbünden vieler Körper (Ziegel) je Körper sammeln – die Sammler von replicad sind über den ganzen Verbund quadratisch langsam
+  const viele = (form) => { const so = form.solids; return so && so.length > 8 ? so : null; };
+  const flaechenVon = (form) => { const so = viele(form); return so ? so.flatMap((q) => q.faces) : form.faces; };
+  const kantenVon = (form) => { const so = viele(form); return so ? so.flatMap((q) => q.edges) : form.edges; };
   const eigenschaften = (form) => {
     const b = form.boundingBox.bounds, vp = R.measureShapeVolumeProperties(form), sp = R.measureShapeSurfaceProperties(form);
     const e = { volumen: vp.volume, flaeche: sp.area, schwerpunkt: vp.centerOfMass, grenzen: { min: b[0], max: b[1] }, gueltig: pruefe(form),
-      geschlossen: (form.solids?.length ?? 0) > 0, anzahl: { koerper: form.solids?.length ?? 0, flaechen: form.faces.length, kanten: form.edges.length } };
+      geschlossen: (form.solids?.length ?? 0) > 0, anzahl: { koerper: form.solids?.length ?? 0, flaechen: flaechenVon(form).length, kanten: kantenVon(form).length } };
     vp.delete?.(); sp.delete?.();
     return e;
   };
@@ -139,6 +143,17 @@ export async function occtKern({ wasmUrl } = {}) {
       if (!(k.schnitte?.length >= 2)) throw fehl(CODES.EINGABE, "loft: mindestens zwei Schnitte");
       const [a, ...rest] = k.schnitte.map((s) => zeichne(s.profil).sketchOnPlane(ebene(s.ebene)));
       return ergebnis(a.loftWith(rest, { ruled: !!k.regelflaeche }), "Loft");
+    }),
+    // Verbund: mehrere (sich nicht überlappende) Körper als ein Objekt – ohne Boolesche Rechnung, für viele Einzelteile (Sparren, Latten …)
+    verbund: (k) => versuch("Verbund", () => {
+      if (!(k.ziele?.length >= 1)) throw fehl(CODES.EINGABE, "verbund: Körper angeben");
+      // verschiebungen[i] (optional): Kopie von ziele[i] um [x, y, z] verschoben – viele gleiche Teile (Ziegel) ohne je ein eigenes Ergebnis
+      const teile = k.ziele.map((z, i) => {
+        const v = k.verschiebungen?.[i]; if (!v) return kopie(z);
+        const t = new oc.gp_Trsf(); t.SetValues(1, 0, 0, v[0], 0, 1, 0, v[1], 0, 0, 1, v[2]);
+        const b = new oc.BRepBuilderAPI_Transform(hol(z).wrapped, t, true, false), f = R.cast(b.Shape()); t.delete(); b.delete(); return f;
+      });
+      return ergebnis(R.makeCompound(teile), "Verbund");
     }),
     boolesch: (k) => versuch("Boolesche Operation", () => {
       const a = kopie(k.a), b = kopie(k.b);
@@ -218,7 +233,7 @@ export async function occtKern({ wasmUrl } = {}) {
       const f = hol(k.ziel), tol = k.toleranz ?? TOLERANZ.netz, w = k.winkel ?? TOLERANZ.winkelNetz;
       const m = f.mesh({ tolerance: tol, angularTolerance: w }), ml = f.meshEdges({ tolerance: tol, angularTolerance: w });
       // replicad liefert Hash-IDs → auf Index in .faces/.edges abbilden (stabile Reihenfolge, siehe topologie)
-      const fIdx = new Map(f.faces.map((x, i) => [x.hashCode, i])), eIdx = new Map(f.edges.map((x, i) => [x.hashCode, i]));
+      const fIdx = new Map(flaechenVon(f).map((x, i) => [x.hashCode, i])), eIdx = new Map(kantenVon(f).map((x, i) => [x.hashCode, i]));
       return {
         positionen: Float32Array.from(m.vertices), normalen: Float32Array.from(m.normals), indizes: Uint32Array.from(m.triangles),
         flaechen: m.faceGroups.map((g) => ({ index: fIdx.get(g.faceId) ?? -1, start: g.start, anzahl: g.count })),
