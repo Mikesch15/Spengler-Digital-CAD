@@ -151,6 +151,13 @@ export async function occtKern({ wasmUrl } = {}) {
       const [a, ...rest] = k.schnitte.map((s) => zeichne(s.profil).sketchOnPlane(ebene(s.ebene)));
       return ergebnis(a.loftWith(rest, { ruled: !!k.regelflaeche }), "Loft");
     }),
+    // Grösster Einzelkörper eines Ergebnisses (nach dem Abziehen können lose Reststücke entstehen)
+    hauptkoerper: (k) => versuch("Hauptkörper", () => {
+      const f = hol(k.ziel), so = f.solids ?? [];
+      if (so.length <= 1) return { id: neu(f.clone()) };
+      let best = so[0], vb = Math.abs(R.measureVolume(so[0])); for (const q of so.slice(1)) { const v = Math.abs(R.measureVolume(q)); if (v > vb) { best = q; vb = v; } }
+      return ergebnis(best.clone(), "Hauptkörper");
+    }),
     // Verbund: mehrere (sich nicht überlappende) Körper als ein Objekt – ohne Boolesche Rechnung, für viele Einzelteile (Sparren, Latten …)
     verbund: (k) => versuch("Verbund", () => {
       if (!(k.ziele?.length >= 1)) throw fehl(CODES.EINGABE, "verbund: Körper angeben");

@@ -413,6 +413,12 @@ const sch = (l) => ({ typ: "schenkel", L: l }), bg = (w, r = null, modus = "shar
   const e = await eig((await x({ op: "extrusion", profil: prof, ebene: { ursprung: [0, 0, 0], x: [1, 0, 0], n: [0, 0, 1] }, hoehe: 2 })).id);
   ok(e.gueltig && nahe(e.volumen, 100), `Extrusion mit Segmenten der Länge 0: Volumen ${e.volumen}`);
 }
+// Hauptkörper: nach dem Abziehen bleibt nur der grösste Einzelkörper
+{
+  const q = (await x({ op: "quader", min: [0, 0, 0], max: [30, 10, 10] })).id, w = (await x({ op: "quader", min: [10, -1, -1], max: [12, 11, 11] })).id, r = (await x({ op: "boolesch", art: "abziehen", a: q, b: w })).id;
+  const e0 = await eig(r), h = await eig((await x({ op: "hauptkoerper", ziel: r })).id);
+  ok(e0.anzahl.koerper === 2 && h.anzahl.koerper === 1 && nahe(h.volumen, 20 * 100), `Hauptkörper: ${e0.anzahl.koerper} → ${h.anzahl.koerper} Körper, Volumen ${h.volumen}`);
+}
 // Spirale (Schraubenfeder) und Verbund
 {
   const sp = (await x({ op: "spirale", radius: 20, steigung: 10, windungen: 3, draht: 3 })).id, e = await eig(sp), L = Math.sqrt((2 * PI * 20) ** 2 + 100) * 3;

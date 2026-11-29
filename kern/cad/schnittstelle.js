@@ -33,6 +33,7 @@
 //   schale      ziel, dicke, offen: [Referenz]            → { id }
 //   transformieren ziel, verschieben?, drehen? { winkel, punkt, achse }, spiegeln? { punkt, normale } → { id }
 //   spirale     radius, steigung, windungen, draht  → { id }   (Schraubenfeder um +Z, rechtsgängig, Start bei (radius, 0, 0))
+//   hauptkoerper ziel                  → { id }   (grösster Einzelkörper; lose Reststücke entfallen)
 //   verbund     ziele[], verschiebungen?[]  → { id }   (mehrere Körper als ein Objekt, ohne Boolesche Rechnung; verschiebungen[i] = Kopie von ziele[i] verschoben)
 //   halbraum    ziel, punkt, normale  → { id }   (entfernt die Seite, in die die Normale zeigt)
 //   matrix      ziel, m: [12] (3×4, zeilenweise; Drehung, Verschiebung, Spiegelung) → { id }

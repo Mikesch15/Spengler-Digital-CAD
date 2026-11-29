@@ -175,16 +175,12 @@ export async function baueFlaechenblech(x, plan) {
     if (p.flach) { flache.push(z); continue; }   // flache Profile (Falz, Saum) kommen zuletzt und werden zurückgeschnitten
     werkzeuge.push(z); k = (await x({ op: "boolesch", art: "vereinigen", a: k, b: z })).id;
   }
-  for (let z of flache) {   // Falz/Saum endet an einem Flansch (Wand), den er sonst durchstösst: an der Innenfläche des Flanschs zurückschneiden (Halbraum), damit er nicht durch die Wand ragt
+  for (let z of flache) {   // Falz/Saum: nur der Teil, der in einen Flansch (oder ein anderes Profil) ragt, wird abgeschnitten – das Profil selbst bleibt bis an die Wand erhalten
     for (const w of werkzeuge) {
       try {
         const sc = await x({ op: "boolesch", art: "schneiden", a: z, b: w }); if (!((await x({ op: "eigenschaften", ziel: sc.id })).volumen > 0.02)) continue;
-        const g = (await x({ op: "eigenschaften", ziel: z })).grenzen, mz = [0, 1, 2].map((i) => (g.min[i] + g.max[i]) / 2), rad = Math.hypot(...[0, 1, 2].map((i) => g.max[i] - g.min[i])) / 2;
-        const fl = (await x({ op: "topologie", ziel: w })).flaechen.filter((f) => f.typ === "PLANE" && f.normale && f.flaeche > 1);
-        let best = null; for (const f of fl) { const dist = [0, 1, 2].reduce((a, i) => a + (mz[i] - f.mitte[i]) * f.normale[i], 0); if (Math.abs(dist) < rad && dist > 0 && (!best || dist > best.dist)) best = { f, dist }; }   // Innenfläche: das Falzzentrum liegt vor ihr (Aussenseite des Flanschs liegt dahinter)
-        if (best) z = (await x({ op: "halbraum", ziel: z, punkt: best.f.mitte, normale: best.f.normale.map((v) => -v) })).id;
-        else z = (await x({ op: "boolesch", art: "abziehen", a: z, b: w })).id;
-      } catch { /* kein Überschnitt oder Schnitt nicht berechenbar */ }
+        z = (await x({ op: "hauptkoerper", ziel: (await x({ op: "boolesch", art: "abziehen", a: z, b: w })).id })).id;   // lose Stücke hinter der Wand entfallen
+      } catch { /* kein Überschnitt (leere Schnittmenge) */ }
     }
     werkzeuge.push(z); k = (await x({ op: "boolesch", art: "vereinigen", a: k, b: z })).id;
   }
