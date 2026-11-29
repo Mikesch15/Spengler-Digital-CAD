@@ -4512,6 +4512,7 @@ function biegungOp(f) {
   for (const off of [-BA / 2, BA / 2]) bl.abw.linien.push({ kante: -1, nr: 0, art: "biegung", punkte: [[P0[0] + dx * v0 + nx * off, P0[1] + dy * v0 + ny * off], [P0[0] + dx * v1 + nx * off, P0[1] + dy * v1 + ny * off]] });
   const teil = z._teile?.[0]; if (teil) { teil._res.biegungen = [...teil._res.biegungen, { nr: teil._res.biegungen.length + 1, pos: BA / 2 + (cu - Math.min(...poly.map(([x, y]) => nx * x + ny * y))), winkel: (alpha * 180) / Math.PI * (f.richtung === "hinten" ? -1 : 1), art: "Abkanten", richtung: sgn > 0 ? "oben" : "unten", ri }]; }
   f._biege = { BA, R, ri, winkel: (alpha * 180) / Math.PI };
+  bl._biegeExakt = { P0, dx, dy, nx, ny, t, ri, BA, a_, sgn, A, B, S, ctrB };   // für den exakten Körper (Lage im Blechsystem)
 }
 function ripOp(f) { // Rip: Blech entlang einer Skizzenlinie auftrennen (Schlitz der Breite «Spalt»), damit z. B. Ecken ohne Zwang falten
   const z = finde(f.ziel); if (z?.typ !== "flaeche" || !z._bleche?.length) throw new Error("Flächenblech fehlt"); if (doc.features.indexOf(z) > doc.features.indexOf(f)) throw new Error("Das Flächenblech muss vor diesem Schritt stehen");
@@ -7793,6 +7794,21 @@ async function exaktSchiefPrisma(x, g, unten, oben) { // Vieleck «unten» und d
   const auf = (o) => ({ ursprung: o, x: ux, n: np });
   return (await x({ op: "loft", schnitte: [{ profil, ebene: auf(e0) }, { profil, ebene: auf(e0.map((w, k) => w + nW[k])) }], regelflaeche: true })).id;
 }
+async function biegeKoerper(x, d) { // Biegung an Linie (wie biegungOp): ebener Teil A, Biegezone als Drehkörper, Teil B starr gedreht; Blechsystem (z = Dicke), Spiegelung bei sgn < 0
+  const { P0, dx, dy, nx, ny, t, ri, BA, a_, sgn, A, B, S, ctrB } = d, prof = (poly) => ({ start: poly[0], segmente: poly.slice(1).concat([poly[0]]).map((q) => ({ bis: q })) }), eb = { ursprung: [0, 0, -t / 2], x: [1, 0, 0], n: [0, 0, 1] };
+  const C0 = [P0[0] - nx * BA / 2, P0[1] - ny * BA / 2, ctrB], teile = [(await x({ op: "extrusion", profil: prof(A), ebene: eb, hoehe: t })).id];
+  const idB = (await x({ op: "extrusion", profil: prof(B), ebene: eb, hoehe: t })).id, ax = new THREE.Vector3(dx, dy, 0);
+  const MB = new THREE.Matrix4().makeTranslation(C0[0], C0[1], C0[2]).multiply(new THREE.Matrix4().makeRotationAxis(ax, a_)).multiply(new THREE.Matrix4().makeTranslation(-C0[0], -C0[1], -C0[2])).multiply(new THREE.Matrix4().makeTranslation(-BA * nx, -BA * ny, 0));
+  teile.push((await x({ op: "matrix", ziel: idB, m: matrixZeilen(MB.elements) })).id);
+  if (S.length >= 3) { // Biegezone: Rechteck (Radius ri…ri+t) × Länge entlang der Biegelinie, um die Achse gedreht
+    const vs = S.map(([px, py]) => dx * (px - P0[0]) + dy * (py - P0[1])), us = S.map(([px, py]) => nx * (px - P0[0]) + ny * (py - P0[1])), v0 = Math.min(...vs), v1 = Math.max(...vs), fl = Math.abs(S.reduce((q, p, i) => { const r = S[(i + 1) % S.length]; return q + p[0] * r[1] - r[0] * p[1]; }, 0) / 2);
+    if (Math.abs(fl - (v1 - v0) * (Math.max(...us) - Math.min(...us))) > 1e-3 * fl) throw new Error("Biegung: schräger Blechrand in der Biegezone noch nicht exakt");
+    teile.push((await x({ op: "rotation", profil: { start: [ri, v0], segmente: [{ bis: [ri + t, v0] }, { bis: [ri + t, v1] }, { bis: [ri, v1] }, { bis: [ri, v0] }] }, ebene: { ursprung: C0, x: [0, 0, -1], n: [dy, -dx, 0] }, winkel: (a_ * 180) / Math.PI, achse: { punkt: C0, richtung: [dx, dy, 0] } })).id);
+  }
+  let id = teile[0]; for (const k of teile.slice(1)) id = (await x({ op: "boolesch", art: "vereinigen", a: id, b: k })).id;
+  if (sgn < 0) id = (await x({ op: "matrix", ziel: id, m: matrixZeilen(new THREE.Matrix4().makeScale(1, 1, -1).elements) })).id;
+  return id;
+}
 async function exaktBoxGruppen(x, g, liste) { // Quader aller Körper nach Art (ohne «unsichtbar»): Map art → [Körper-IDs]
   const out = new Map();
   for (const art of DACH_ARTEN) { const l = []; for (const fk of liste) for (const b of fk.koerper) if (b.art === art.id && !b.unsichtbar) { const id = await exaktQuader(x, g, b.ecken); if (id) l.push(id); } if (l.length) out.set(art.id, l); }
@@ -7941,6 +7957,20 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
     return w;
   };
   const gruppenSetzen = async (fid, gruppen) => { for (const [art, l] of gruppen) { if (!l.length) continue; const schl = art === null ? fid : `${fid}:${art}`; koerper.set(schl, l.length === 1 ? l[0] : (await x({ op: "verbund", ziele: l })).id); if (art !== null) { netzVon.set(schl, fid); netzArt.set(schl, art); } } };   // Verbund je Art: «id:art», das Netz wird über userData.art gefunden
+  // Neuer Körper w eines Volumen-Features: «neu» legt ihn an, sonst verbinden/ausschneiden/schneiden mit den Zielkörpern (wie bei der Extrusion)
+  const wirkeKoerper = async (f, w) => {
+    const op = f.vorgang || "neu";
+    if (op === "neu") { koerper.set(f.id, w); return; }
+    if (op === "ausschneiden") for (const k of [...blech.keys()]) if ((!f.ziel || f.ziel === "alle" || k.split(":")[0] === f.ziel) && !nicht.has(k)) {
+      if (f._imFlachen || finde(k.split(":")[0])?._flach) continue;
+      try { blech.set(k, (await x({ op: "boolesch", art: "abziehen", a: blech.get(k), b: w })).id); } catch (e) { nicht.set(k, `${f.name} (Ausschneiden): ${e.message}`); }
+    }
+    const ziele = f.ziel && f.ziel !== "alle" ? [f.ziel].filter((z) => koerper.has(z)) : [...koerper.keys()];
+    for (const z of op === "verbinden" ? ziele.slice(0, 1) : ziele) {
+      if (nicht.has(z)) continue;
+      koerper.set(z, (await x({ op: "boolesch", art: { verbinden: "vereinigen", ausschneiden: "abziehen", schneiden: "schneiden" }[op], a: koerper.get(z), b: w })).id);
+    }
+  };
   exaktBeschaeftigt++;
   try {
     for (const f of doc.features) {
@@ -8004,7 +8034,50 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
           for (const sg of wo) teile.push((await x({ op: "halbraum", ziel: id0, punkt: e.o, normale: e.n.map((v) => -sg * v) })).id);
           quelleT.set(f.ziel, teile[0]); if (teile[1]) { koerper.set(f.id, teile[1]); netzVon.set(f.id, `${f.id}:0`); }
         } catch (e) { nicht.set(f.ziel, `${f.name}: ${e.message}`); }
-      } else if (["kmuster", "kspiegel", "bewegen"].includes(f.typ)) { // wie koerperTransform(): Kopien «id:k» oder Lage ändern
+      } else if (f.typ === "rohr") { // Zylinder je Teilstrecke, Kugeln an den Knicken; mit Wand: Innenraum abziehen
+        try {
+          const s0 = finde(f.skizze), kette = s0 && ketten(s0)[f.kette || 0]; if (!kette) throw new Error("Skizze hat keinen offenen Linienzug (Pfad des Rohrs)");
+          const P = kette.pts.map((p) => zu3D(s0.ebene, p)), R = (+f.d || 0) / 2, ri = f.wand > 0 ? R - f.wand : 0;
+          if (!(R > 0)) throw new Error("Durchmesser muss grösser als 0 sein"); if (f.wand > 0 && !(ri > 0)) throw new Error("Wanddicke muss kleiner als der Radius sein");
+          const rohr = async (rr, ueber) => { const l = []; for (let i = 1; i < P.length; i++) { const d = P[i].clone().sub(P[i - 1]), L = d.length(); if (L < 1e-9) continue; d.normalize(); l.push((await x({ op: "zylinder", r: rr, h: L + 2 * ueber, basis: P[i - 1].clone().addScaledVector(d, -ueber).toArray(), achse: d.toArray() })).id); if (i > 1) l.push((await x({ op: "kugel", r: rr, mitte: P[i - 1].toArray() })).id); } if (!l.length) throw new Error("Der Linienzug ist zu kurz"); return vereinige(l); };
+          let w = await rohr(R, 0); if (ri > 0) w = (await x({ op: "boolesch", art: "abziehen", a: w, b: await rohr(ri, 1) })).id;
+          await wirkeKoerper(f, w);
+        } catch (e) { if ((f.vorgang || "neu") === "neu") nicht.set(f.id, `Rohr: ${e.message}`); else markiereZiel(f, `${f.name}: ${e.message}`); }
+      } else if (f.typ === "rippe") { // Rechteckstab je Teilstrecke (verlängert um die halbe Dicke), in der Skizzenebene extrudiert
+        try {
+          const s0 = finde(f.skizze), kette = s0 && ketten(s0)[f.kette || 0]; if (!kette) throw new Error("Skizze hat keinen offenen Linienzug (Verlauf der Rippe)");
+          const dk = +f.dicke, h = +f.hoehe; if (!(dk > 0 && h > 0)) throw new Error("Dicke und Höhe müssen grösser als 0 sein");
+          const l = [];
+          for (let i = 1; i < kette.pts.length; i++) {
+            const a = kette.pts[i - 1], b = kette.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue;
+            const nx = -(b[1] - a[1]) / L * dk / 2, ny = (b[0] - a[0]) / L * dk / 2, ex = (b[0] - a[0]) / L * dk / 2, ey = (b[1] - a[1]) / L * dk / 2, q = [[a[0] - ex + nx, a[1] - ey + ny], [b[0] + ex + nx, b[1] + ey + ny], [b[0] + ex - nx, b[1] + ey - ny], [a[0] - ex - nx, a[1] - ey - ny]];
+            for (const k of extrusionKommandos({ profile: [{ profil: { start: q[0], segmente: q.slice(1).concat([q[0]]).map((p) => ({ bis: p })) } }], ebene: E_(s0.ebene), abstand: h, richtung: f.richtung || "eine" })) l.push((await x(k)).id);
+          }
+          if (!l.length) throw new Error("Der Linienzug ist zu kurz");
+          await wirkeKoerper(f, await vereinige(l));
+        } catch (e) { if ((f.vorgang || "neu") === "neu") nicht.set(f.id, `Rippe: ${e.message}`); else markiereZiel(f, `${f.name}: ${e.message}`); }
+      } else if (f.typ === "bohrung") { // wie bohrungOp(): Zylinder (ab 1 mm ausserhalb), Zylindersenkung oder Senkkegel an jedem Punkt der Skizze abziehen
+        try {
+          const sk = finde(f.skizze), pts = (sk?.elemente || []).filter((e) => e.art === "punkt" || e.art === "kreis").map((e) => (e.art === "punkt" ? e.p : e.c));
+          if (!sk || !pts.length) throw new Error("Skizze mit Punkten fehlt");
+          const ziele = (f.ziel && f.ziel !== "alle" ? [f.ziel] : [...koerper.keys()]).filter((z) => koerper.has(z) && !nicht.has(z));
+          if (f.ziel && f.ziel !== "alle" && blech.has(f.ziel)) { nicht.set(f.ziel, `${f.name}: Bohrung im Blechprofil noch nicht exakt`); continue; }
+          const E = E_(sk.ebene), n = E.n.map((v) => v / Math.hypot(...E.n)), dir = f.seite === "normale" ? n : n.map((v) => -v), d = +f.d, r = d / 2, dS = +f.dSenk || d * 2, tS = +f.tSenk || d, w = ((+f.winkel || 90) * Math.PI) / 360;
+          if (!(d > 0)) throw new Error("Durchmesser muss grösser als 0 sein");
+          for (const z of ziele) {
+            const gr = (await K.ausfuehren({ op: "eigenschaften", ziel: koerper.get(z) })).grenzen, L = f.durch ? Math.hypot(...gr.max.map((v, i) => v - gr.min[i])) * 2 + 10 : +f.tiefe;
+            if (!(L > 0)) throw new Error("Tiefe muss grösser als 0 sein");
+            let id = koerper.get(z);
+            for (const p of pts) {
+              const P = zu3D(sk.ebene, p).toArray(), A = P.map((v, i) => v - dir[i]), wz = [{ op: "zylinder", r, h: L + 1, basis: A, achse: dir }];
+              if (f.art === "senkung") wz.push({ op: "zylinder", r: dS / 2, h: tS + 1, basis: A, achse: dir });
+              if (f.art === "kegel" && dS > d) { const h = (dS - d) / 2 / Math.tan(w); wz.push({ op: "kegel", r1: dS / 2, r2: r, h, basis: P, achse: dir }); }
+              for (const k of wz) id = (await x({ op: "boolesch", art: "abziehen", a: id, b: (await x(k)).id })).id;
+            }
+            koerper.set(z, id);
+          }
+        } catch (e) { markiereZiel(f, `${f.name}: ${e.message}`); }
+      } else if (["kmuster", "kspiegel", "bewegen", "skalieren"].includes(f.typ)) { // wie koerperTransform(): Kopien «id:k» oder Lage ändern
         const z = f.ziel;
         const quelleM = blech.has(z) ? blech : koerper;   // Blechprofil (ein Körper) oder Volumenkörper
         const kopie = f.typ === "kspiegel" || f.typ === "kmuster" || f.kopie;
@@ -8047,12 +8120,15 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
               const plan = flaechenblechPlan(bl, ebene, m, f.sichtseite === -1 ? -1 : 1);
               blech.set(`${f.id}:${i}`, (await x({ ...plan.platte, profil: profilVon(bl.abw.umriss), loecher: (bl.abw.loecher || []).map(profilVon) })).id);
             } else {
+              if (bl._biegeExakt) { // Biegung an Linie: Körper im Blechsystem bauen und in die Lage des Blechs bringen
+                blech.set(`${f.id}:${i}`, (await x({ op: "matrix", ziel: await biegeKoerper(x, bl._biegeExakt), m: matrixZeilen(basis(ebene).elements) })).id); continue;
+              }
               let id = await baueFlaechenblech(x, flaechenblechPlan(bl, ebene, m, f.sichtseite === -1 ? -1 : 1));
               const von = (bl.abw.loecher || []).filter((h) => !h._auto);
               if (von.length) {
                 const kz = bl.gruppen.map((g, k) => { const p = bl.profile[k]; if (!p) return 0; try { const q = bausteinQuerschnitt(p.baustein, m); return q ? Math.max(0, -q.xFlach) : 0; } catch { return 0; } });
                 const platte = plattenUmriss(bl.pts, bl.gruppen, kz, new Map(bl.profile.map((p, k) => [k, p?.teil]).filter(([, t]) => t)));
-                if (von.some((h) => !h.every((q) => innen(q, platte)))) throw new Error("Ausschnitt reicht in die Biegezone (dort noch nicht exakt)");
+                if (kz.some((v) => v > 0) && von.some((h) => !h.every((q) => innen(q, platte)))) throw new Error("Ausschnitt reicht in die Biegezone (dort noch nicht exakt)");   // ohne Biegezonen darf der Ausschnitt (Rip) über den Rand hinausragen
                 const eb = flaechenblechPlan(bl, ebene, m, f.sichtseite === -1 ? -1 : 1).platte.ebene;
                 for (const h of von) id = (await x({ op: "boolesch", art: "abziehen", a: id, b: (await x({ op: "extrusion", profil: { start: h[0], segmente: h.slice(1).map((q) => ({ bis: q })) }, ebene: { ...eb, ursprung: eb.ursprung.map((w, j) => w - eb.n[j] * m.t) }, hoehe: 3 * m.t })).id })).id;
               }
@@ -8201,7 +8277,14 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
         for (const o of modell.children.filter((o) => o.isMesh && o.userData.fid === x0.id)) { modell.remove(o); o.traverse((c) => c.geometry?.dispose()); } // das Netz der Falte steckt jetzt im exakten Blechkörper
       } catch (e) { nicht.set(wirt, `Quetschfalte: ${e.message}`); }
     }
-    exaktTeile = new Set([...teilIds, ...stirnExaktIds]);
+    // Bearbeitungsschritte (Bohrung, Ausschnitt, Abrunden, Schale, Teilen, Muster …) sind Teil des exakten Körpers ihres Ziels, solange dieser exakt ist
+    const opExakt = new Set(), OPS = new Set(["bohrung", "kantenrund", "kanten3d", "schale", "teilen", "kmuster", "kspiegel", "bewegen"]);
+    for (const f of doc.features) {
+      if (f._aus || f._fehler || f.versteckt || !(OPS.has(f.typ) || (["extrusion", "drehung", "rohr", "rippe", "spirale"].includes(f.typ) && f.vorgang && f.vorgang !== "neu"))) continue;
+      const ziel = f.ziel, qs = ziel && ziel !== "alle" ? quellenVon(ziel) : [...koerper.keys()].map((k) => ({ k }));
+      if (qs.length && qs.every((q) => !nicht.has(q.k) && !nicht.has(String(q.k).split(":")[0]))) opExakt.add(f.id);
+    }
+    exaktTeile = new Set([...teilIds, ...stirnExaktIds, ...opExakt]);
     // Ecknaht (Dreieck in der Fuge) und Schweissnaht (Linse): eigener exakter Körper der Naht
     for (const x0 of doc.features) {
       const d = x0.typ === "naht" && (x0.art === "ecke" || x0.art === "schweiss") && !x0._aus && !x0.versteckt ? x0._eck : null; if (!d) continue;

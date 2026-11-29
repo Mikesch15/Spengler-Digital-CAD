@@ -37,7 +37,7 @@ export function bewerteGenauigkeit({ features, kernAn = false, exakt = new Set()
   const eigen = (f) => {
     if (f._fehler) return { klasse: "failed", grund: String(f._fehler) };
     if (OHNE_KOERPER.has(f.typ)) return { klasse: "exact", grund: "Rechnung ohne Körpergeometrie" };
-    if (exaktTeil.has(f.id)) return { klasse: "exact", grund: "Teil des exakten Blechkörpers" };
+    if (exaktTeil.has(f.id)) return { klasse: "exact", grund: "Teil des exakten Körpers" };
     if (f.typ === "quetschfalte" && kernAn) return { klasse: "mesh", grund: "Quetschfalte ist (noch) als Netz modelliert" };
     if (NUR_NETZ[f.typ]) return { klasse: "mesh", grund: NUR_NETZ[f.typ] };
     if (!kernAn) return { klasse: "mesh", grund: "Exakter CAD-Kern ist ausgeschaltet (Netz)" };

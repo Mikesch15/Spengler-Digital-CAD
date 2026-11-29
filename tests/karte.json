@@ -323,7 +323,8 @@
       "muster": "src/cad.js",
       "tests": [
         "sweepfuehrung",
-        "dachexakt"
+        "dachexakt",
+        "bohrungexakt"
       ]
     }
   ]
