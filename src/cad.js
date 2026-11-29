@@ -7880,7 +7880,7 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
       if (!step && lauf !== exaktLauf) return;
       if (f._aus || f._fehler) continue;
       if (["vorlage", "profil", "blech"].includes(f.typ)) {
-        if (f._kernLage && !f.versteckt && !lageVon(f)) { const k = await exaktKoerper(f); ids.push(k.id); blech.set(f.id, k.id); if (k.stirnExakt) { stirnExaktIds.add(f.id); for (const o of modell.children.filter((o) => o.userData.fid === f.id && o.userData.stirn)) { modell.remove(o); o.traverse((c) => c.geometry?.dispose()); } for (const x1 of doc.features) if (x1.typ === "profilkante" && x1.ziel === f.id && (x1.ende === "S1" || x1.ende === "S2")) stirnExaktIds.add(x1.id); } }
+        if (f._kernLage && !f.versteckt) { const k = await exaktKoerper(f); ids.push(k.id); blech.set(f.id, k.id); if (k.stirnExakt) { stirnExaktIds.add(f.id); for (const o of modell.children.filter((o) => o.userData.fid === f.id && o.userData.stirn)) { modell.remove(o); o.traverse((c) => c.geometry?.dispose()); } for (const x1 of doc.features) if (x1.typ === "profilkante" && x1.ziel === f.id && (x1.ende === "S1" || x1.ende === "S2")) stirnExaktIds.add(x1.id); } }
       } else if (f.typ === "extrusion" || f.typ === "drehung") {
         const s = finde(f.skizze), op = f.vorgang || "neu";
         let kmd;
@@ -7905,8 +7905,8 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
         }
       } else if (f.typ === "kanten3d") { // angeklickte Kanten: Kante über ihren Mittelpunkt (Toleranz 0.2 mm für Netzkanten)
         const z = f.ziel; if (!koerper.has(z) || nicht.has(z) || !(f.kanten || []).length) continue;
-        if (lageVon(hauptVon(z))) { nicht.set(z, `${f.name} an verschobener Komponente noch nicht exakt`); continue; }
-        const kanten = f.kanten.map((k) => ({ punkt: k.a.map((v, i) => (v + k.b[i]) / 2), toleranz: 0.2 })), mass = Math.max(0.1, +f.mass || 1);
+        const LMi = lageVon(hauptVon(z))?.clone().invert();   // angeklickte Kanten liegen in Weltlage; der Körper ist lokal gebaut (Komponentenverschiebung kommt später dazu)
+        const kanten = f.kanten.map((k) => { const mp = k.a.map((v, i) => (v + k.b[i]) / 2), p = LMi ? new THREE.Vector3(...mp).applyMatrix4(LMi).toArray() : mp; return { punkt: p, toleranz: 0.2 }; }), mass = Math.max(0.1, +f.mass || 1);
         try { koerper.set(z, (await x(f.art === "fase" ? { op: "fasen", ziel: koerper.get(z), d: mass, kanten } : { op: "verrunden", ziel: koerper.get(z), r: mass, kanten })).id); }
         catch (e) { nicht.set(z, `${f.name}: ${e.message}`); }
       } else if (f.typ === "schale") { // Wände nach innen, Boden/Deckel der Extrusion offen
@@ -7918,27 +7918,27 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
           koerper.set(f.ziel, (await x({ op: "schale", ziel: koerper.get(f.ziel), dicke: f.dicke > 0 ? f.dicke : 2, offen })).id);
         } catch (e) { nicht.set(f.ziel, `${f.name}: ${e.message}`); }
       } else if (f.typ === "teilen") { // Körper an einer Ebene teilen: Halbräume; der obere Teil bleibt am Ziel, der untere wird «Teilen:0»
-        if (blech.has(f.ziel)) { nicht.set(f.ziel, `${f.name} an Blechteil noch nicht exakt`); continue; }
-        if (!koerper.has(f.ziel) || nicht.has(f.ziel)) continue;
+        const quelleT = blech.has(f.ziel) ? blech : koerper;   // Blechprofil (ein Körper) oder Volumenkörper
+        if (!quelleT.has(f.ziel) || nicht.has(f.ziel)) continue;
         try {
-          const e = bezugEbene(f.ebene), id0 = koerper.get(f.ziel), wo = f.behalten === "oben" ? [1] : f.behalten === "unten" ? [-1] : [1, -1], teile = [];
+          const e = bezugEbene(f.ebene), id0 = quelleT.get(f.ziel), wo = f.behalten === "oben" ? [1] : f.behalten === "unten" ? [-1] : [1, -1], teile = [];
           for (const sg of wo) teile.push((await x({ op: "halbraum", ziel: id0, punkt: e.o, normale: e.n.map((v) => -sg * v) })).id);
-          koerper.set(f.ziel, teile[0]); if (teile[1]) { koerper.set(f.id, teile[1]); netzVon.set(f.id, `${f.id}:0`); }
+          quelleT.set(f.ziel, teile[0]); if (teile[1]) { koerper.set(f.id, teile[1]); netzVon.set(f.id, `${f.id}:0`); }
         } catch (e) { nicht.set(f.ziel, `${f.name}: ${e.message}`); }
       } else if (["kmuster", "kspiegel", "bewegen"].includes(f.typ)) { // wie koerperTransform(): Kopien «id:k» oder Lage ändern
         const z = f.ziel;
-        if (blech.has(z)) { nicht.set(z, `${f.name} an Blechteil noch nicht exakt`); continue; }
-        if (!koerper.has(z) || nicht.has(z)) continue;
+        const quelleM = blech.has(z) ? blech : koerper;   // Blechprofil (ein Körper) oder Volumenkörper
+        if (!quelleM.has(z) || nicht.has(z)) continue;
         const kopie = f.typ === "kspiegel" || f.typ === "kmuster" || f.kopie;
         const anzahl = f.typ === "kmuster" ? (f.art === "kreis" ? Math.max(2, Math.round(f.anzahl)) : Math.max(1, Math.round(f.anzahl || 1)) * Math.max(1, Math.round(f.anzahl2 || 1))) : 2;
         try {
-          let id = koerper.get(z);
+          let id = quelleM.get(z);
           for (let k = 1; k < anzahl; k++) {
             const m = matrixZeilen(transformAus(f, k).elements);
             if (!kopie) id = (await x({ op: "matrix", ziel: id, m })).id;
-            else { koerper.set(`${f.id}:${k}`, (await x({ op: "matrix", ziel: koerper.get(z), m })).id); netzVon.set(`${f.id}:${k}`, `${f.id}:${k}:0`); }
+            else { koerper.set(`${f.id}:${k}`, (await x({ op: "matrix", ziel: quelleM.get(z), m })).id); netzVon.set(`${f.id}:${k}`, `${f.id}:${k}:0`); }
           }
-          if (!kopie) koerper.set(z, id);
+          if (!kopie) quelleM.set(z, id);
         } catch (e) { nicht.set(z, `${f.name}: ${e.message}`); }
       } else if (f.typ === "flaeche") { // Flächenblech: Fläche bis Biegebeginn, Bausteinprofile exakt mit derselben Eckregel wie die Abwicklung
         if (f.versteckt || !f._bleche) continue;
@@ -8065,7 +8065,7 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
       const grenzen = new Map(); for (const c of kandidaten) grenzen.set(c.k, (await K.ausfuehren({ op: "eigenschaften", ziel: c.get() })).grenzen);
       const nah = (a, b) => a && b && [0, 1, 2].every((i) => a.min[i] <= b.max[i] + 0.01 && b.min[i] <= a.max[i] + 0.01);
       for (let j = 1; j < kandidaten.length; j++) for (let i = 0; i < j; i++) {
-        const A = kandidaten[i], B = kandidaten[j]; if (lageVon(A.h) || lageVon(B.h) || !nah(grenzen.get(A.k), grenzen.get(B.k))) continue; // Teile mit Komponentenverschiebung: Lage unterschiedlich, hier nicht verglichen
+        const A = kandidaten[i], B = kandidaten[j]; if (((lageVon(A.h) || lageVon(B.h)) && A.h.komponente !== B.h.komponente) || !nah(grenzen.get(A.k), grenzen.get(B.k))) continue; // Teile mit Komponentenverschiebung: Lage unterschiedlich, hier nicht verglichen
         try {
           const sch = await x({ op: "boolesch", art: "schneiden", a: A.get(), b: B.get() }), vol = (await K.ausfuehren({ op: "eigenschaften", ziel: sch.id })).volumen;
           if (!(vol > 0.02)) continue;
