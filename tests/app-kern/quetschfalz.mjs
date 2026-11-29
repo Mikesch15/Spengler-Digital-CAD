@@ -23,6 +23,8 @@ await sx.waitForTimeout(500);
 const r = await sx.evaluate(() => ({ st: document.getElementById("status").textContent, f16: window.sdcadTest.genau("f16")?.klasse, f38: window.sdcadTest.genau("f38")?.klasse, f41: window.sdcadTest.genau("f41")?.klasse }));
 ok(/Exakt aus dem CAD-Kern: 2 Körper/.test(r.st) && !/als Netz/.test(r.st), `beide Flächenbleche exakt: ${r.st}`);
 ok(r.f16 === "exact" && r.f38 === "exact" && r.f41 === "exact", `Genauigkeit Blech 1 «${r.f16}», Blech 2 «${r.f38}», Quetschfalte «${r.f41}»`);
+const vol = await sx.evaluate(() => window.sdcadTest.koerper().filter((k) => String(k.fid).startsWith("f16")).reduce((a, k) => a + Math.abs(k.volumen), 0));
+ok(vol > 35500 && vol < 35582, `Flansch endet am 180°-Saum (Blech läuft nicht bis in die Ecke, Saum sichtbar): Volumen Blech 1 ${vol.toFixed(0)} mm³ (ohne Kürzung 35588)`);
 ok(/Überschneidung/.test(r.st), "Durchdringungsschutz greift (Blech 2 wird am Flansch von Blech 1 zurückgeschnitten)");
 ok(pr.length === 0, "keine Seitenfehler " + pr.join(" | "));
 await b.close(); srv.close();

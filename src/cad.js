@@ -2900,6 +2900,7 @@ function flaechenKoerper(bl, ebene, m, seite, fid, art = oberflaecheFuer(m)) {
     const e3 = quetschEcke3D(bl, k); if (!e3) continue; const { q, A, B, V, O, kv } = e3, g1 = q.z.gamma1 * Math.PI / 180, g2 = q.z.gamma2 * Math.PI / 180, cot = (x) => Math.cos(x) / Math.sin(x);
     const dv = richt(bl.gruppen[kv].punkte.at(-2), bl.gruppen[kv].punkte.at(-1)), sO = (O[0] - V[0]) * q.dn[0] + (O[1] - V[1]) * q.dn[1], p = (O[0] - V[0]) * dv[0] + (O[1] - V[1]) * dv[1], ds = m.t / 2 / Math.sin(q.beta * Math.PI / 180);
     ek[k] = { ...ek[k], k0: -cot(g1), e0: sO - A.a * cot(g1) }; ek[kv] = { ...ek[kv], k1: -cot(g2), e1: -(p + B.a * cot(g2)) + ds };
+    const kz = bl.opt?.kuerzen || {}; ek[k].e0 += kz[`${k}:start`] || 0; ek[kv].e1 += kz[`${kv}:ende`] || 0;   // der Flansch, auf dem die Falte liegt, endet dort, wo der 180°-Saum beginnt (wie im exakten Kern)
   }
   bl.gruppen.forEach((g, k) => {
     const p = bl.profile[k]; if (!p) return;
