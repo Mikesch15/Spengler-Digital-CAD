@@ -3576,6 +3576,9 @@ function quetschFaltMeshes(zus, wand, t, M, farbe, fid, sammle = null) { // samm
   const aussen = new THREE.Matrix4().makeBasis(u, y, n).setPosition(n.clone().multiplyScalar(t / 2));
   const koerper = new THREE.ExtrudeGeometry(new THREE.Shape([Oi, Pi, Ci]), { depth: 2 * t, bevelEnabled: false }), meshes = [mk(koerper, aussen)];
   sammle?.push({ art: "extr", shape: new THREE.Shape([Oi, Pi, Ci]), lage: aussen.clone(), tiefe: 2 * t, mitre: null });
+  // Oberkante der Falte: Ebene senkrecht zur Dreiecksebene durch die freie Oberkante P–C (in der Ebene der Flansch-Stirn) – alle Teile der Falte enden bündig in dieser Ebene, ohne Absätze
+  const EXT = 8, tkO = C.clone().sub(P).normalize(), nTopO = new THREE.Vector3().crossVectors(n, tkO).normalize(); if (nTopO.dot(P.clone().negate()) > 0) nTopO.negate();
+  const obenKappen = (geo, achse) => { const ps = geo.attributes.position, w = new THREE.Vector3(), den = achse.dot(nTopO); if (Math.abs(den) < 1e-6) return; for (let i = 0; i < ps.count; i++) { w.fromBufferAttribute(ps, i); const d = w.clone().sub(P).dot(nTopO); if (d > 0) { w.addScaledVector(achse, -d / den); ps.setXYZ(i, w.x, w.y, w.z); } } ps.needsUpdate = true; };
   // Anschluss an den anderen Flansch: Kante O–P (Ecklinie) ist eine Biegung (meist 90°), die das Blech aus dem Flansch B auf die Lage der Falte führt
   let biegeStueck = null, biegeTeile = [];
   try {
@@ -3590,13 +3593,13 @@ function quetschFaltMeshes(zus, wand, t, M, farbe, fid, sammle = null) { // samm
       if (th > 0.05 && Number.isFinite(K[0] + K[1])) {
         const sh = new THREE.Shape(); sh.moveTo(K[0] + Ro * Math.cos(a0), K[1] + Ro * Math.sin(a0)); sh.absarc(K[0], K[1], Ro, a0, a1, cw);
         sh.lineTo(K[0] + Ri * Math.cos(a1), K[1] + Ri * Math.sin(a1)); sh.absarc(K[0], K[1], Ri, a1, a0, !cw); sh.closePath();
-        const geoR = new THREE.ExtrudeGeometry(sh, { depth: P.length(), bevelEnabled: false, curveSegments: 16 });
+        const geoR = new THREE.ExtrudeGeometry(sh, { depth: P.length() + EXT, bevelEnabled: false, curveSegments: 16 });
         const lageR = new THREE.Matrix4().makeBasis(ayV, n, uV), dC = C.clone().normalize(), mV = uV.clone().sub(dC), mitre = (gq) => { // Gehrung an der Ecke O: Anfangsfläche liegt in der Ebene durch O, die den Winkel zwischen Ecklinie und Faltkante halbiert (kein Überstand über die Dreiecksspitze)
           if (mV.length() < 1e-6) return; mV.normalize(); const ps = gq.attributes.position, w = new THREE.Vector3(), den = uV.dot(mV); if (Math.abs(den) < 1e-6) return;
           for (let i = 0; i < ps.count; i++) { w.fromBufferAttribute(ps, i); const d = w.dot(mV); if (d < 0) { w.addScaledVector(uV, -d / den); ps.setXYZ(i, w.x, w.y, w.z); } } ps.needsUpdate = true; },
-        dazu = (shape) => { sammle?.push({ art: "extr", shape, lage: lageR.clone(), tiefe: P.length(), mitre: (() => { const mm = mV.clone(); if (mm.length() < 1e-6) return null; mm.normalize(); return Math.abs(uV.dot(mm)) < 1e-6 ? null : mm; })() }); const gq = new THREE.ExtrudeGeometry(shape, { depth: P.length(), bevelEnabled: false, curveSegments: 16 }); gq.applyMatrix4(lageR); mitre(gq); gq.applyMatrix4(M); biegeTeile.push(koerperAusGeo(gq, farbe, fid)); };
-        sammle?.push({ art: "extr", shape: sh, lage: lageR.clone(), tiefe: P.length(), mitre: (() => { const mm = mV.clone(); if (mm.length() < 1e-6) return null; mm.normalize(); return Math.abs(uV.dot(mm)) < 1e-6 ? null : mm; })() });
-        geoR.applyMatrix4(lageR); mitre(geoR); geoR.applyMatrix4(M); biegeStueck = koerperAusGeo(geoR, farbe, fid);
+        dazu = (shape) => { sammle?.push({ art: "extr", shape, lage: lageR.clone(), tiefe: P.length() + EXT, top: { P: P.clone(), n: nTopO.clone() }, mitre: (() => { const mm = mV.clone(); if (mm.length() < 1e-6) return null; mm.normalize(); return Math.abs(uV.dot(mm)) < 1e-6 ? null : mm; })() }); const gq = new THREE.ExtrudeGeometry(shape, { depth: P.length() + EXT, bevelEnabled: false, curveSegments: 16 }); gq.applyMatrix4(lageR); mitre(gq); obenKappen(gq, uV); gq.applyMatrix4(M); biegeTeile.push(koerperAusGeo(gq, farbe, fid)); };
+        sammle?.push({ art: "extr", shape: sh, lage: lageR.clone(), tiefe: P.length() + EXT, top: { P: P.clone(), n: nTopO.clone() }, mitre: (() => { const mm = mV.clone(); if (mm.length() < 1e-6) return null; mm.normalize(); return Math.abs(uV.dot(mm)) < 1e-6 ? null : mm; })() });
+        geoR.applyMatrix4(lageR); mitre(geoR); obenKappen(geoR, uV); geoR.applyMatrix4(M); biegeStueck = koerperAusGeo(geoR, farbe, fid);
         // Ende von Flansch B: Gehrungsschnitt durch die Innenkante der Ecklinie – von dort läuft das Blech gerade bis zum Beginn der Biegung
         let pB = [-dBb, dBa]; if (pB[0] < 0) pB = [-pB[0], -pB[1]];
         const sE = (-t / 2 - (t / 2) * pB[1]) / dBb, lamE = -sE, lamP = sk - tl, aI = (t / 2) * pB[0] + sE * dBa;
@@ -7738,6 +7741,7 @@ async function faltenKoerper(desc, M) {
       const profil = { start: pt(kurven[0], 0), segmente: kurven.map((c) => (c.isLineCurve ? { bis: pt(c, 1) } : { bis: pt(c, 1), bogenMitte: pt(c, 0.5) })) };
       id = (await x({ op: "extrusion", profil, ebene: { ursprung: pos, x: ax, n: az }, hoehe: d.tiefe })).id;
       if (d.mitre) id = (await x({ op: "halbraum", ziel: id, punkt: [0, 0, 0], normale: d.mitre.clone().negate().toArray() })).id;
+      if (d.top) id = (await x({ op: "halbraum", ziel: id, punkt: d.top.P.toArray(), normale: d.top.n.toArray() })).id;
     } else {
       id = (await x({ op: "zylinder", r: d.r, h: d.L, basis: d.start.toArray(), achse: d.achse.toArray() })).id;
       if (d.mitre) id = (await x({ op: "halbraum", ziel: id, punkt: [0, 0, 0], normale: d.mitre.toArray() })).id;
@@ -8273,6 +8277,7 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
             const profil = { start: pt(kurven[0], 0), segmente: kurven.map((c) => (c.isLineCurve ? { bis: pt(c, 1) } : { bis: pt(c, 1), bogenMitte: pt(c, 0.5) })) };
             id = (await x({ op: "extrusion", profil, ebene: { ursprung: pos, x: ax, n: az }, hoehe: d.tiefe })).id;
             if (d.mitre) id = (await x({ op: "halbraum", ziel: id, punkt: [0, 0, 0], normale: d.mitre.clone().negate().toArray() })).id;
+            if (d.top) id = (await x({ op: "halbraum", ziel: id, punkt: d.top.P.toArray(), normale: d.top.n.toArray() })).id;   // bündig mit der Oberkante der Falte
           } else {
             id = (await x({ op: "zylinder", r: d.r, h: d.L, basis: d.start.toArray(), achse: d.achse.toArray() })).id;
             if (d.mitre) id = (await x({ op: "halbraum", ziel: id, punkt: [0, 0, 0], normale: d.mitre.toArray() })).id;
