@@ -5102,7 +5102,8 @@ function deckel(aussen, loecher, abbild) {
   return tri.map((t) => t.map((i) => abbild(...alle[i])));
 }
 const flaeche2 = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
-function sweepGeometrie(sk, pfad, opt = {}) {
+// Rahmen des Sweeps (Netz und exakter Kern): Pfadpunkte P, Tangenten T, Profilrichtungen N/B (doppelt gespiegelt, bzw. zur Führungsschiene), Skalierung, paralleler Modus
+function sweepRahmen(sk, pfad, opt = {}) {
   if (pfad.length < 2) throw new Error("Pfad zu kurz");
   const E = E_(sk.ebene), P = pfad.map(v3).filter((p, i, a) => !i || p.distanceTo(a[i - 1]) > 1e-6), parallel = opt.orientierung === "parallel" && !opt.fuehrung?.length;
   // Rahmen entlang des Pfads (Doppelspiegelung: verdreht sich nicht)
@@ -5127,6 +5128,10 @@ function sweepGeometrie(sk, pfad, opt = {}) {
   const B = N.map((n, i) => new THREE.Vector3().crossVectors(T[i], n));
   // Profilpunkte: senkrecht zum Pfad in (N0, B0) relativ zum Pfadanfang; parallel: unverändert in der Profilebene, nur verschoben
   const ab = (uv) => { if (parallel) return uv; const w = v3(zuWelt(E, uv)).sub(P[0]); return [w.dot(N[0]), w.dot(B[0])]; };
+  return { E, P, T, N, B, skal, parallel, ab };
+}
+function sweepGeometrie(sk, pfad, opt = {}) {
+  const { E, P, T, N, B, skal, parallel, ab } = sweepRahmen(sk, pfad, opt);
   const geos = [];
   for (const s of formen(sk)) {
     const aussen0 = s.getPoints().map((q) => ab([q.x, q.y])), loecher0 = s.holes.map((h) => h.getPoints().map((q) => ab([q.x, q.y])));
@@ -8052,8 +8057,16 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
       } else if (f.typ === "sweep") { // Sweep: Profil an seiner Lage entlang des (ebenen) Pfads; Führungsschiene/parallele Ausrichtung noch Netz
         if (f.versteckt) continue;
         try {
-          if (f.fuehrung || f.orientierung === "parallel") throw new Error("Führungsschiene bzw. parallele Ausrichtung noch nicht exakt");
           const sk = finde(f.skizze), prof = exakteProfile(sk, f).sort((a, c) => c.flaeche - a.flaeche)[0]; if (!prof) throw new Error("Profil fehlt");
+          if (f.fuehrung || f.orientierung === "parallel") {   // Führungsschiene bzw. parallele Ausrichtung: ruled Loft durch die Querschnitte an den Pfadpunkten (genau die Ringe des Netzes, Profil mit exakten Bögen)
+            const R = sweepRahmen(sk, bezugPfad(f.pfad), { orientierung: f.orientierung, fuehrung: f.fuehrung ? bezugPfad(f.fuehrung) : null, skalieren: f.fuehrSkal });
+            const E0 = kernEbene(E_(sk.ebene)), ebeneI = (i) => (R.parallel ? { ...E0, ursprung: E0.ursprung.map((w, j) => w + R.P[i].getComponent(j) - R.P[0].getComponent(j)) } : { ursprung: R.P[i].toArray(), x: R.N[i].toArray(), n: R.T[i].toArray() });
+            const abbild = (pr, i) => { const t = (q) => (R.parallel ? q : R.ab(q).map((w) => w * R.skal[i])); return { start: t(pr.start), segmente: pr.segmente.map((sg) => ({ bis: t(sg.bis), ...(sg.bogenMitte ? { bogenMitte: t(sg.bogenMitte) } : {}) })) }; };
+            const lofte = async (pr) => (await x({ op: "loft", schnitte: R.P.map((_, i) => ({ profil: abbild(pr, i), ebene: ebeneI(i) })), regelflaeche: true })).id;
+            let id = await lofte(prof.profil);
+            for (const h of prof.loecher || []) id = (await x({ op: "boolesch", art: "abziehen", a: id, b: await lofte(h) })).id;
+            koerper.set(f.id, id); continue;
+          }
           let pfad, pe;
           if (String(f.pfad).startsWith("E:")) { const [a0, b0] = String(f.pfad).slice(2).split(";").map(zahl3), d = [b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]], L = Math.hypot(...d) || 1, ux = d.map((v) => v / L), h = Math.abs(ux[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n0 = [ux[1] * h[2] - ux[2] * h[1], ux[2] * h[0] - ux[0] * h[2], ux[0] * h[1] - ux[1] * h[0]], ln = Math.hypot(...n0); pe = { ursprung: a0, x: ux, n: n0.map((v) => v / ln) }; pfad = { start: [0, 0], segmente: [{ bis: [L, 0] }] }; }
           else { const [, sid, ei] = String(f.pfad).split(":"), [psk, el] = skizzeElement(sid, ei), pts = elementPfad(el).filter((p, i, a) => !i || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 1e-6); pe = kernEbene(E_(psk.ebene)); pfad = { start: pts[0], segmente: pts.slice(1).map((q) => ({ bis: q })) }; }

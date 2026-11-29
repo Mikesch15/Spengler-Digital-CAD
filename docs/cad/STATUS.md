@@ -14,7 +14,7 @@
 | G Release-QS | läuft mit: Regression `npm test` + App-Tests, Windows-CI |
 
 ## Noch Netz (bewusst mit Meldung, nie still angenähert)
-Stand 29.11.2026 – noch Netz: Stirn-Quetschfalte nur noch bei Profilen mit Gehrung/Verjüngung und schrägen Falten (sonst exakt: `kern/cad/stirnexakt.js` `stirnWandKeile`, Test `exaktrest`), Sweep mit Führungsschiene bzw. paralleler Ausrichtung, STL-Import und STEP-Import/Vorlagen ohne STEP-Körper, Skizzentext, Dach/Gebäude/Eindeckung (`kern/dach`), Lupe/Detailansicht im Plan. Seit 29.11.2026 exakt: Stirnlaschen/Endumschläge, Blechprofile an verschobenen Komponenten, Muster/Spiegeln/Bewegen/Teilen an Blechprofilen und Flächenblechen, Abrunden/Fasen an verschobenen Komponenten, Schale ohne offene Seite (Hohlkörper), Sweep/Loft/Kehle (siehe Tests `exaktrest`, `massimport`, `steckende`).
+Stand 29.11.2026 – noch Netz: Stirn-Quetschfalte nur noch bei Profilen mit Gehrung/Verjüngung und schrägen Falten (sonst exakt: `kern/cad/stirnexakt.js` `stirnWandKeile`, Test `exaktrest`), STL-Import und STEP-Import/Vorlagen ohne STEP-Körper, Skizzentext, Dach/Gebäude/Eindeckung (`kern/dach`), Lupe/Detailansicht im Plan. Seit 29.11.2026 exakt: Sweep mit Führungsschiene und paralleler Ausrichtung (ruled Loft durch die Pfad-Querschnitte, `sweepRahmen`, Test `sweepfuehrung`), Stirnlaschen/Endumschläge, Blechprofile an verschobenen Komponenten, Muster/Spiegeln/Bewegen/Teilen an Blechprofilen und Flächenblechen, Abrunden/Fasen an verschobenen Komponenten, Schale ohne offene Seite (Hohlkörper), Sweep/Loft/Kehle (siehe Tests `exaktrest`, `massimport`, `steckende`).
 
 ## Offen gegenüber dem Auftrag (Auswahl)
 - **Modellieren:** Gewinde, Entformung, Rippen, Teilen/Trennen, Flächen-Versatz/Trimmen, Direktmodellierung

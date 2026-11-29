@@ -318,6 +318,12 @@
         "steckende",
         "einlaufkonisch"
       ]
+    },
+    {
+      "muster": "src/cad.js",
+      "tests": [
+        "sweepfuehrung"
+      ]
     }
   ]
 }
