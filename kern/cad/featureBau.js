@@ -179,7 +179,7 @@ export async function baueFlaechenblech(x, plan) {
     for (const w of werkzeuge) {
       try {
         const sc = await x({ op: "boolesch", art: "schneiden", a: z, b: w }); if (!((await x({ op: "eigenschaften", ziel: sc.id })).volumen > 0.02)) continue;
-        z = (await x({ op: "hauptkoerper", ziel: (await x({ op: "boolesch", art: "abziehen", a: z, b: w })).id })).id;   // lose Stücke hinter der Wand entfallen
+        z = (await x({ op: "hauptkoerper", anteil: 0.05, ziel: (await x({ op: "boolesch", art: "abziehen", a: z, b: w })).id })).id;   // lose Stücke hinter der Wand entfallen
       } catch { /* kein Überschnitt (leere Schnittmenge) */ }
     }
     werkzeuge.push(z); k = (await x({ op: "boolesch", art: "vereinigen", a: k, b: z })).id;

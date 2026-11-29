@@ -8317,7 +8317,7 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
         try {
           const sch = await x({ op: "boolesch", art: "schneiden", a: A.get(), b: B.get() }), vol = (await K.ausfuehren({ op: "eigenschaften", ziel: sch.id })).volumen;
           if (!(vol > 0.02)) continue;
-          const neu = await x({ op: "boolesch", art: "abziehen", a: B.get(), b: A.get() }); B.set(neu.id); zurueck++; grenzen.set(B.k, (await K.ausfuehren({ op: "eigenschaften", ziel: neu.id })).grenzen);
+          const neu = await x({ op: "hauptkoerper", anteil: 0.05, ziel: (await x({ op: "boolesch", art: "abziehen", a: B.get(), b: A.get() })).id }); B.set(neu.id); zurueck++;   /* nur der durchdringende Teil entfällt; lose Reststücke hinter dem Flansch ebenfalls */ grenzen.set(B.k, (await K.ausfuehren({ op: "eigenschaften", ziel: neu.id })).grenzen);
         } catch { /* kein Überschnitt berechenbar (z. B. nur Flächenkontakt) */ }
       }
     } catch { /* Durchdringungsschutz ist best effort */ }
