@@ -417,7 +417,7 @@ const sch = (l) => ({ typ: "schenkel", L: l }), bg = (w, r = null, modus = "shar
 {
   const q = (await x({ op: "quader", min: [0, 0, 0], max: [30, 10, 10] })).id, w = (await x({ op: "quader", min: [10, -1, -1], max: [12, 11, 11] })).id, r = (await x({ op: "boolesch", art: "abziehen", a: q, b: w })).id;
   const e0 = await eig(r), h = await eig((await x({ op: "hauptkoerper", ziel: r })).id);
-  ok(e0.anzahl.koerper === 2 && h.anzahl.koerper === 1 && nahe(h.volumen, 20 * 100), `Hauptkörper: ${e0.anzahl.koerper} → ${h.anzahl.koerper} Körper, Volumen ${h.volumen}`);
+  ok(e0.anzahl.koerper === 2 && h.anzahl.koerper === 1 && nahe(h.volumen, 18 * 100), `Hauptkörper: ${e0.anzahl.koerper} → ${h.anzahl.koerper} Körper, Volumen ${h.volumen}`);
 }
 // Spirale (Schraubenfeder) und Verbund
 {
