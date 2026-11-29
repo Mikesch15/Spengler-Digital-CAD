@@ -13,7 +13,7 @@ const db = { proj: [{ id: 7, name: "Dach Müller", order_no: "2026-114", custome
 const ref = JSON.parse(readFileSync("test/daten/app-freies-profil-111.json", "utf8"));
 const MESS = [ref, { id: 112, project_id: 7, type: "freies_profil", title: "Defekt (1 Schenkel)", staerke_mm: "0.6", data: { schenkel: [{ laenge: 50, winkel: 0 }], segmente: [{ laenge: 1000 }] }, updated_at: "2026-11-02T08:00:00Z" },
   { id: 113, project_id: 7, type: "kamineinfassung", title: "Kamin Ost", staerke_mm: "0.7", data: { breiteVorne: 600 }, updated_at: "2026-11-03T08:00:00Z" }].map((z) => ({ ...z, project_id: 7 }));
-const eb = JSON.parse(readFileSync("test/daten/app-einlaufblech-98.json", "utf8")); MESS.push({ ...eb, id: 114, project_id: 7 });
+const eb = JSON.parse(readFileSync("test/daten/app-einlaufblech-98.json", "utf8")); MESS.push({ ...eb, id: 114, project_id: 7 }); const kon = JSON.parse(readFileSync("test/daten/app-einlaufblech-konisch-99.json", "utf8")); MESS.push({ ...kon, id: 115, project_id: 7 });
 db.proj.push({ id: 9, name: "Alt Meier", order_no: "2025-007", customer: "Meier", object: "Scheune", hinweis: null, status: "abgeschlossen", archived: true, updated_at: "2025-01-01T10:00:00+00:00" });
 const b = await chromium.launch(), s = await b.newPage({ viewport: { width: 1280, height: 800 } }), probleme = []; s.on("pageerror", (e) => probleme.push(e.message));
 await s.route("**/nfgryuzkpwjfmdlmevuy.supabase.co/**", async (r) => {
@@ -57,8 +57,8 @@ await s.fill("#maSuche", ""); await s.uncheck("#maArchiv"); await s.waitForTimeo
 await oeffne();
 const liste = await s.textContent(".massliste");
 ok(/fehlerhaft/.test(liste) && /noch kein Generator/.test(liste) && /Referenz/.test(liste), "Werkzeug Massaufnahme: Liste mit bereit/Warnung, fehlerhaft und «noch kein Generator»");
-ok(await s.locator("svg.grundriss").count() === 1, "Grundriss der Einlaufblech-Aufnahme wird gezeigt");
-ok(await s.locator('[data-ma="erzeugen"]').count() === 2 && await s.locator('[data-ma="merken"]').count() === 1, "Knöpfe: «Bauteile erzeugen» nur bei Generator");
+ok(await s.locator("svg.grundriss").count() === 2, "Grundriss der Einlaufblech-Aufnahme wird gezeigt");
+ok(await s.locator('[data-ma="erzeugen"]').count() === 3 && await s.locator('[data-ma="merken"]').count() === 1, "Knöpfe: «Bauteile erzeugen» nur bei Generator");
 await bild("1-massaufnahme");
 // Freies Profil erzeugen: Richtung wie in der App (Winkel gespiegelt, Startwinkel)
 await s.locator('[data-ma="erzeugen"][data-mid="111"]').click(); await s.waitForTimeout(1500);
@@ -78,6 +78,10 @@ ok(Math.max(...spanne(x)) > 2170 + 80 && Math.max(...spanne(x)) < 2170 + 130, `G
 ok(Math.abs(ef[1].ebeneFrei.o[0] - 4070) < 1e-6 && ef[0].steck?.seite === "ende" && ef[0].steck.laenge === 70, "Stoss überlappt: Stück 2 beginnt bei 2000, endet bei 4070; Stück 1 hat ein 70-mm-Steckende");
 // Stück 1 liegt in +x: Ausdehnung in x ≈ 2070, in z (Dachseite rechts = +z) ≈ Schenkelbreite
 ok(y[2][0] < -80 && y[2][1] < 5, "Dachseite links: Restschenkel liegt links der Laufrichtung (−z)");
+// Einlaufblech konisch aus derselben Liste
+await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="115"]').click(); await s.waitForTimeout(2000);
+const kf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 115);
+ok(kf.length === 4 && kf.every((f) => f.herkunft.art === "einlaufblech_konisch" && f.ebeneFrei) && kf[0].steck?.endZeilen && kf[0].zeilen[1].L === 60 && kf[0].steck.endZeilen[1].L === 48, "Einlaufblech konisch: 4 Bauteile, Mass A 60 → 48 (eng) im Querschnitt hinterlegt");
 // Dialog: Gehrung Ende umschalten
 await s.evaluate((id) => window.sdcadTest.bearbeite(id), g4.id); await s.waitForSelector("#d_gehrEnde", { timeout: 4000 }).catch(() => {});
 await s.evaluate(() => document.getElementById("dAbbrechen")?.click());
@@ -91,8 +95,8 @@ await bild("2-aktualisiert");
 // Werkstattblätter: gleiche Stücke auf einem Blatt, Montageübersicht mit Grundriss
 const bl = await s.evaluate(() => window.sdcadTest.blaetter(false));
 const nBlatt = (bl.match(/<section class="blatt"/g) || []).length, nUeb = (bl.match(/blatt uebersicht/g) || []).length;
-ok(nUeb === 1 && /Montageübersicht/.test(bl) && /class="pos"/.test(bl), "Druck: eine Montageübersicht mit Grundriss, Positionen als Marken");
-ok(nBlatt >= 3 && nBlatt < 9, `Druck: gleiche Stücke zusammengefasst (${nBlatt} Blätter + Übersicht für 7 Einlaufbleche + 2 Profile)`);
+ok(nUeb === 2 && /Montageübersicht/.test(bl) && /class="pos"/.test(bl), "Druck: je Einlaufblech-Aufnahme eine Montageübersicht mit Grundriss, Positionen als Marken");
+ok(nBlatt >= 3 && nBlatt < 20, `Druck: gleiche Stücke zusammengefasst (${nBlatt} Blätter für 7 + 4 Einlaufbleche, 2 Profile, 1 Traufblech)`);
 await s.click("#maZu"); await s.waitForTimeout(500); await s.click("text=Iso"); await s.waitForTimeout(400); await s.click("text=Alles"); await s.waitForTimeout(1200); await bild("3-modell");
 if (SHOT) { await s.evaluate(() => window.sdcadTest.setzeKamera([9300, 900, 1100], [8380, 0, 150])); await s.waitForTimeout(700); await bild("4-ecke-innen"); await s.evaluate(() => window.sdcadTest.setzeKamera([7600, 900, -900], [8380, 0, 150])); await s.waitForTimeout(700); await bild("5-ecke-aussen-seite"); }
 if (SHOT) { await s.evaluate((h) => { document.getElementById("druck").innerHTML = h; }, bl); await s.emulateMedia({ media: "print" }); await s.setViewportSize({ width: 794, height: 1123 }); await s.waitForTimeout(500); await s.screenshot({ path: SHOT + "/6-blaetter.png", fullPage: true }); await s.emulateMedia({ media: "screen" }); await s.setViewportSize({ width: 1280, height: 800 }); await s.evaluate(() => { document.getElementById("druck").innerHTML = ""; }); }

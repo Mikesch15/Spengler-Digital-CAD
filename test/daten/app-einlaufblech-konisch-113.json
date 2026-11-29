@@ -1,0 +1,61 @@
+{
+ "id": 113,
+ "project_id": 59,
+ "type": "einlaufblech_konisch",
+ "title": "Einlaufblech Ger\u00e4teschopf",
+ "staerke_mm": "0.7",
+ "updated_at": "2026-11-07T08:00:00Z",
+ "data": {
+  "montage": "rechts",
+  "material": "2",
+  "engeSeite": "links",
+  "abwicklung": 200,
+  "dachneigung": 100,
+  "pieces": [
+   {
+    "laenge": 2305,
+    "winkel": -15,
+    "massLinks": 35,
+    "massRechts": 35,
+    "stossStoss": 2305,
+    "gehrungLinks": false,
+    "massLinksEng": 33,
+    "gehrungRechts": true,
+    "massRechtsEng": 33
+   },
+   {
+    "laenge": 2070,
+    "winkel": 0,
+    "massLinks": 35,
+    "massRechts": 55,
+    "stossStoss": 2000,
+    "gehrungLinks": true,
+    "massLinksEng": 33,
+    "gehrungRechts": false,
+    "massRechtsEng": 53
+   },
+   {
+    "laenge": 910,
+    "winkel": -44,
+    "massLinks": 55,
+    "massRechts": 55,
+    "stossStoss": 910,
+    "gehrungLinks": false,
+    "massLinksEng": 53,
+    "gehrungRechts": true,
+    "massRechtsEng": 53
+   },
+   {
+    "laenge": 1075,
+    "winkel": 0,
+    "massLinks": 55,
+    "massRechts": 55,
+    "stossStoss": 1075,
+    "gehrungLinks": true,
+    "massLinksEng": 53,
+    "gehrungRechts": false,
+    "massRechtsEng": 53
+   }
+  ]
+ }
+}

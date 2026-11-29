@@ -685,10 +685,12 @@ const vorKette = (...hooks) => { const h = hooks.filter(Boolean); return h.lengt
 // (Mass A um dA kürzer, nach innen versetzt), das ins breite Anfangsende des Nachbarstücks passt (Stossüberlappung `laenge`).
 // Rückgabe: enger Querschnitt res2 mit Versatz vz2 und die Lage der beiden Enden (Ebenenkoordinate z).
 function steckInfo(f, m, vz) {
-  const st = f.steck, zw = zweiseitig(f, "laenge", "laenge2"); if (!st || !(st.laenge > 0) || !f._res || rueckVersatz(zw.richtung, zw.tiefe) !== 0) return null;
-  const k = st.achse ?? 1, L = zw.tiefe, u = Math.min(st.laenge, L / 2), z2 = f.zeilen.map((z, i) => (i === k ? { ...z, L: Math.max(0.1, z.L - (st.dA || 0)) } : z));
-  const { start, ops } = profilErweitern(freiesProfil(f.start, z2, m), profilErweiterungen(f, m), m), res2 = berechne(start, ops, m.t, m.ri, m.k);
-  const Vm = ecklinie(f._res, k), Vp = ecklinie(res2, k), v = steckVersatz(f._res, res2, m.t, k, 0.1, 1 - u / L);
+  const st = f.steck, zw = zweiseitig(f, "laenge", "laenge2"); if (!st || !f._res || (!(st.laenge > 0) && !st.endZeilen) || rueckVersatz(zw.richtung, zw.tiefe) !== 0) return null;
+  const k = st.achse ?? 1, L = zw.tiefe, u = Math.min(st.laenge || 0, L / 2);
+  const z2 = st.endZeilen ?? f.zeilen.map((z, i) => (i === k ? { ...z, L: Math.max(0.1, z.L - (st.dA || 0)) } : z));   // Querschnitt am anderen Ende (enges Ende / Verlauf von Mass A)
+  const bau = (zl) => { const { start, ops } = profilErweitern(freiesProfil(f.start, zl, m), profilErweiterungen(f, m), m); return berechne(start, ops, m.t, m.ri, m.k); };
+  const res2 = bau(z2), resNb = st.nachbarZeilen ? bau(st.nachbarZeilen) : f._res;
+  const Vm = ecklinie(f._res, k), Vp = ecklinie(res2, k), v = u > 0 ? steckVersatz(resNb, res2, m.t, k, 0.1, 1 - u / L) : [0, 0];
   const ende = st.seite !== "start";
   return { res2, vz2: [vz[0] + Vm[0] + v[0] - Vp[0], vz[1] + Vm[1] + v[1] - Vp[1]], L, zEng: ende ? 0 : L, zBreit: ende ? L : 0 };
 }

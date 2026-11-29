@@ -306,14 +306,16 @@
       "muster": "kern/generator/",
       "tests": [
         "massimport",
-        "steckende"
+        "steckende",
+        "einlaufkonisch"
       ]
     },
     {
       "muster": "src/massaufnahme.js",
       "tests": [
         "massimport",
-        "steckende"
+        "steckende",
+        "einlaufkonisch"
       ]
     }
   ]

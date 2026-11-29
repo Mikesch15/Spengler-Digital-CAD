@@ -3,7 +3,7 @@ import { erzeuge as freiesProfil, abweichungen } from "./freiesProfil.js";
 import { erzeuge as einlaufblechGerade } from "./einlaufblechGerade.js";
 export { abweichungen };
 
-const GEN = { freies_profil: freiesProfil, einlaufblech_gerade: einlaufblechGerade };
+const GEN = { freies_profil: freiesProfil, einlaufblech_gerade: einlaufblechGerade, einlaufblech_konisch: einlaufblechGerade };
 export function erzeuge(umschlag, opt = {}) {
   const g = GEN[umschlag?.art];
   return g ? g(umschlag, opt) : { ok: false, fehler: ["Kein Generator für diese Art."], warnungen: [], teile: [] };

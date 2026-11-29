@@ -1,0 +1,63 @@
+{
+ "id": 99,
+ "project_id": 53,
+ "type": "einlaufblech_konisch",
+ "title": "Test konisch",
+ "staerke_mm": "0.6",
+ "updated_at": "2026-11-06T08:00:00Z",
+ "data": {
+  "montage": "links",
+  "material": "3",
+  "engeSeite": "rechts",
+  "abwicklung": 250,
+  "dachneigung": 125,
+  "pieces": [
+   {
+    "laenge": 2070,
+    "winkel": 0,
+    "massLinks": 60,
+    "massRechts": 50,
+    "stossStoss": 2000,
+    "gehrungLinks": false,
+    "massLinksEng": 58,
+    "gehrungRechts": false,
+    "massRechtsEng": 48
+   },
+   {
+    "laenge": 2170,
+    "winkel": 90,
+    "massLinks": 50,
+    "massRechts": 40,
+    "stossStoss": 2000,
+    "gehrungLinks": false,
+    "massLinksEng": 48,
+    "gehrungRechts": true,
+    "massRechtsEng": 38
+   },
+   {
+    "laenge": 2170,
+    "winkel": 0,
+    "massLinks": 40,
+    "massRechts": 50,
+    "stossStoss": 2000,
+    "gehrungLinks": true,
+    "massLinksEng": 38,
+    "gehrungRechts": false,
+    "massRechtsEng": 48
+   },
+   {
+    "laenge": 870,
+    "winkel": 0,
+    "massLinks": 50,
+    "massRechts": 60,
+    "stossStoss": 850,
+    "endzugabeEnd": 10,
+    "gehrungLinks": false,
+    "massLinksEng": 48,
+    "gehrungRechts": false,
+    "massRechtsEng": 58,
+    "endzugabeStart": 10
+   }
+  ]
+ }
+}

@@ -18,7 +18,7 @@ export function massaufnahmeModul(ctx) {
 
   function karte(u) {
     const s = impStatus(u), [t, k] = STUFE[s.stufe], teile = bauteileVon(u.quelle.id), id = esc(u.quelle.id);
-    const info = s.cad ? (s.cad.schenkel.length ? `${s.cad.schenkel.length} Schenkel, ${s.cad.dicke_mm} mm` : `Mass A ${s.cad.mass_a_mm}, ${s.cad.winkel_grad}°, ${s.cad.stueck} Stücke, ${s.cad.dicke_mm} mm`) : "";
+    const info = s.cad ? (s.cad.konisch ? `konisch, ${s.cad.winkel_grad}° Dachneigung, ${s.cad.stueck} Stücke, ${s.cad.dicke_mm} mm` : s.cad.schenkel.length ? `${s.cad.schenkel.length} Schenkel, ${s.cad.dicke_mm} mm` : `Mass A ${s.cad.mass_a_mm}, ${s.cad.winkel_grad}°, ${s.cad.stueck} Stücke, ${s.cad.dicke_mm} mm`) : "";
     const abw = teile.filter((f) => abweichungen(f).length).length;
     return `<li><div class="mkopf"><b>${esc(u.titel || u.art)}</b><span class="mmarke ${k}">${t}</span>${teile.length ? `<span class="mmarke grau">${teile.length} im Modell${abw ? `, ${abw} geändert` : ""}</span>` : ""}</div>
       <small>${esc(u.art)} · ID ${id}${info ? " · " + esc(info) : ""}</small>
