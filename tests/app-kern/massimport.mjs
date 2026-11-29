@@ -87,10 +87,22 @@ const st0 = await s.evaluate((id) => window.sdcadTest.stirn(id), ef[0].id), dxf0
 ok(st0.length === 2 && st0.every((l) => l.ende === "S2" && l.laenge > 10 && l.laenge < 14) && !(await s.evaluate((id) => window.sdcadTest.stirnFehler(id), ef[0].id)), `Abwicklung: 2 Laschen (je ≈ ${st0[0]?.laenge?.toFixed(1)} mm Zuschnitt) ohne Fehler; zwischen den Laschen bleibt die Biegezone ausgeklinkt (${st0.map((l) => l.s0.toFixed(0) + "–" + l.s1.toFixed(0)).join(" | ")})`);
 ok(/Stirnflansch 2 Laschen/.test(dxf0) && (dxf0.match(/\nZUSCHNITT\n/g) || []).length > 8, "DXF: Zuschnitt-Umriss mit den Laschen und Ausklinkungen");
 ok(st0[0].s1 < st0[1].s0, "Laschen überlappen sich in der Abwicklung nicht (Ausschnitt an der Biegung B2)");
+// Stirnlaschen (Endumschläge) sind exakte Körper: Netz entfällt, Genauigkeit «exakt», Volumen enthält die Laschen
+await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
+ok(await s.evaluate((id) => window.sdcadTest.stirnNetze(id), ef[0].id) === 0 && await s.evaluate((id) => window.sdcadTest.stirnNetze(id), ef[6].id) === 0, "Endumschläge: keine Netz-Laschen mehr (alles im exakten Körper)");
+const gk = await Promise.all(ek.map((x) => s.evaluate((id) => window.sdcadTest.genau(id), x.id))), gp = await s.evaluate((id) => window.sdcadTest.genau(id), ef[0].id);
+ok(gk.every((g) => g?.klasse === "exact") && gp?.klasse === "exact", `Genauigkeit: Endumschläge «${gk[0]?.klasse}», Bauteil «${gp?.klasse}» (${gp?.grund})`);
+const vk = await s.evaluate(() => window.sdcadTest.koerper().map((x) => [String(x.fid), Math.abs(x.volumen)])), v0 = vk.find(([f]) => f === ef[0].id)?.[1], v1 = vk.find(([f]) => f === ef[1].id)?.[1];
+ok(v0 > v1 + 800 && v0 < v1 + 2200, `Volumen Stück 1 (mit Endumschlägen) ${v0?.toFixed(0)} mm³ gegenüber Stück 2 (ohne) ${v1?.toFixed(0)}: Laschen ≈ ${(v0 - v1)?.toFixed(0)} mm³ (erwartet ≈ 1400)`);
 // Einlaufblech konisch aus derselben Liste
 await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="115"]').click(); await s.waitForTimeout(2000);
 const kf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 115);
 ok(kf.length === 4 && kf.every((f) => f.herkunft.art === "einlaufblech_konisch" && f.ebeneFrei) && kf[0].steck?.endZeilen && kf[0].zeilen[1].L === 60 && kf[0].steck.endZeilen[1].L === 48, "Einlaufblech konisch: 4 Bauteile, Mass A 60 → 48 (eng) im Querschnitt hinterlegt");
+// Konisch: Endumschläge am Anfang des ersten (breiter Querschnitt) und am Ende des letzten Stücks (anderer Querschnitt) – alles exakt
+await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
+const ke = await s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profilkante" && f.endzugabe)), kk = ke.filter((x) => kf.some((f) => f.id === x.ziel));
+ok(kk.length === 4 && await s.evaluate((a) => a.every((id) => window.sdcadTest.stirnNetze(id) === 0), [kf[0].id, kf[3].id]) && (await Promise.all([kf[0].id, kf[3].id].map((id) => s.evaluate((i) => window.sdcadTest.genau(i), id)))).every((g) => g?.klasse === "exact"), "Konisch: 4 Endumschläge, am engen/anderen Ende des letzten Stücks ebenfalls exakt (kein Netz)");
+const stx = await s.textContent("#status"); ok(!/als Netz/.test(stx), "Statuszeile: nichts «als Netz» (" + stx.slice(0, 90) + ")");
 // Dialog: Gehrung Ende umschalten
 await s.evaluate((id) => window.sdcadTest.bearbeite(id), g4.id); await s.waitForSelector("#d_gehrEnde", { timeout: 4000 }).catch(() => {});
 await s.evaluate(() => document.getElementById("dAbbrechen")?.click());

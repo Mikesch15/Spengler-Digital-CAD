@@ -59,7 +59,7 @@ export function stirnLaschen(res, extras, m) {
     const wahl = x.schenkel > 0 ? bereiche.filter((b) => b.nr === x.schenkel) : bereiche;
     if (!wahl.length) fehler.push(`Schenkel ${x.schenkel} gibt es nicht (gerade Schenkel: 1–${bereiche.length})`);
     const bgn = pfad.find((e) => e.typ === "bogen"), lin = pfad.filter((e) => e.typ === "linie"), einzel = biegungen.length === 1 && bgn ? { rm: bgn.rm, winkel: bgn.winkel, gerade: lin[0] ? hyp(lin[0].p2[0] - lin[0].p1[0], lin[0].p2[1] - lin[0].p1[1]) : 0 } : null; // einfache Lasche (eine Biegung) – Voraussetzung für die Quetschfalte
-    for (const b of wahl) laschen.push({ ende: x.ende, schenkel: b.nr, s0: b.s0, s1: b.s1, p1: b.p1, p2: b.p2, laenge, biegungen, ring, einzel, b });
+    for (const b of wahl) laschen.push({ ende: x.ende, schenkel: b.nr, s0: b.s0, s1: b.s1, p1: b.p1, p2: b.p2, laenge, biegungen, ring, pfad, einzel, b });
   }
   for (const l of laschen) { // Gehrung nur, wenn der Nachbarschenkel an derselben Stirnseite auch eine Lasche hat
     const hat = (nr) => laschen.some((q) => q.ende === l.ende && q.schenkel === nr);
