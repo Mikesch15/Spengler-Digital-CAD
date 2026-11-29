@@ -51,6 +51,13 @@ for (const [name, winkel, richtung] of [["Biegung 90° vorne", 90, "vorne"], ["B
   ok(/Exakt aus dem CAD-Kern/.test(ex.st) && dm < 0.6 && Math.abs(ex.v / me.v - 1) < 0.01, `${name}: Lage Δ ${dm.toFixed(2)} mm, Volumen exakt ${ex.v.toFixed(0)} / Netz ${me.v.toFixed(0)}, ${ex.st.slice(0, 50)}`);
 }
 { FID = "fl"; const ex = await lauf([sk0, fl, sb, rpFall], true); ok(/Exakt aus dem CAD-Kern: 1/.test(ex.st) && Math.abs(ex.v - 13930) < 1, `Rip: Schlitz im Blech exakt (${ex.v.toFixed(0)} mm³ = 13930), ${ex.st.slice(0, 60)}`); }
+// Spirale: Volumen = π r² · Länge der Schraubenlinie; Lage (Box) wie das Netz
+{
+  const sp = { id: "sp1", typ: "spirale", name: "Feder", dm: 40, steigung: 10, windungen: 3, draht: 3, achse: "Y", x: 0, y: 0, z: 0, vorgang: "neu" };
+  FID = "sp1"; const me = await lauf([sp], false), ex = await lauf([sp], true), L = Math.sqrt((Math.PI * 40) ** 2 + 100) * 3, soll = Math.PI * 1.5 * 1.5 * L;
+  const dm = Math.max(...[0, 1].flatMap((k) => me.box[0][k].map((v, i) => Math.abs(v - ex.box[0][k][i]))));
+  ok(/Exakt aus dem CAD-Kern: 1/.test(ex.st) && Math.abs(ex.v / soll - 1) < 3e-2 && dm < 0.6, `Spirale: ${ex.v.toFixed(1)} mm³ = ${soll.toFixed(1)}, Netz ${me.v.toFixed(1)}, Lage Δ ${dm.toFixed(2)} mm, ${ex.st.slice(0, 50)}`);
+}
 ok(pr.length === 0, "keine Seitenfehler " + pr.join(" | "));
 await b.close(); srv.close();
 console.log(fehler ? `${fehler} Fehler` : "Bohrung exakt (App): alle Prüfungen bestanden"); process.exit(fehler ? 1 : 0);

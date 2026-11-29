@@ -407,5 +407,13 @@ const sch = (l) => ({ typ: "schenkel", L: l }), bg = (w, r = null, modus = "shar
   ok(h2 - h1 <= 16 * 2 ** 20, `Kein Speicherwachstum über 300 Zyklen (WASM-Heap ${(h1 / 2 ** 20).toFixed(0)} → ${(h2 / 2 ** 20).toFixed(0)} MB)`);
 }
 
+// Spirale (Schraubenfeder) und Verbund
+{
+  const sp = (await x({ op: "spirale", radius: 20, steigung: 10, windungen: 3, draht: 3 })).id, e = await eig(sp), L = Math.sqrt((2 * PI * 20) ** 2 + 100) * 3;
+  ok(e.gueltig && nahe(e.volumen, PI * 1.5 * 1.5 * L, 1e-6), `Spirale: Volumen ${e.volumen.toFixed(3)} = π r² L ${(PI * 1.5 * 1.5 * L).toFixed(3)}`);
+  const q = (await x({ op: "quader", min: [0, 0, 0], max: [10, 10, 10] })).id, v = await eig((await x({ op: "verbund", ziele: [q, q, q], verschiebungen: [null, [20, 0, 0], [40, 0, 0]] })).id);
+  ok(v.gueltig && nahe(v.volumen, 3000) && v.anzahl.koerper === 3, `Verbund: 3 Körper, Volumen ${v.volumen}`);
+}
+
 console.log(`Laufzeit ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 if (fehler) { console.error(fehler + " Fehler"); process.exit(1); } else console.log("CAD-Kern: alle Tests bestanden");

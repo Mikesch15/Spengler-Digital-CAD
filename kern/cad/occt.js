@@ -129,6 +129,11 @@ export async function occtKern({ wasmUrl } = {}) {
       for (const l of k.loecher ?? []) d = d.cut(zeichne(l));
       return ergebnis(d.sketchOnPlane(ebene(k.ebene)).extrude(k.hoehe), "Extrusion");
     }),
+    // Spirale (Schraubenfeder): Drahtkreis (draht = Durchmesser) entlang einer rechtsgängigen Schraubenlinie um +Z, Start bei (radius, 0, 0); hoehe = steigung · windungen
+    spirale: (k) => versuch("Spirale", () => {
+      const h = R.sketchHelix(k.steigung, k.steigung * k.windungen, k.radius, [0, 0, 0], [0, 0, 1], false);
+      return ergebnis(h.sweepSketch((plane, origin) => R.sketchCircle(k.draht / 2, { plane, origin }), { frenet: true }), "Spirale");
+    }),
     rotation: (k) => versuch("Rotation", () => {
       const s = zeichne(k.profil).sketchOnPlane(ebene(k.ebene ?? "XZ"));
       return ergebnis(s.revolve(k.achse?.richtung ?? [0, 0, 1], { origin: k.achse?.punkt ?? [0, 0, 0], angle: k.winkel ?? 360 }), "Rotation");

@@ -8043,6 +8043,14 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
           let w = await rohr(R, 0); if (ri > 0) w = (await x({ op: "boolesch", art: "abziehen", a: w, b: await rohr(ri, 1) })).id;
           await wirkeKoerper(f, w);
         } catch (e) { if ((f.vorgang || "neu") === "neu") nicht.set(f.id, `Rohr: ${e.message}`); else markiereZiel(f, `${f.name}: ${e.message}`); }
+      } else if (f.typ === "spirale") { // Schraubenfeder: Drahtkreis entlang der Schraubenlinie (Kern-Op «spirale»), gleiche Lage wie spiraleGeometrie (Achse Y/X/Z, Start x/y/z)
+        try {
+          const D = +f.dm, steig = +f.steigung, n = +f.windungen, r = (+f.draht || 0) / 2; if (!(D > 0 && steig > 0 && n > 0 && r > 0)) throw new Error("Durchmesser, Steigung, Windungen und Drahtstärke müssen grösser als 0 sein");
+          const id = (await x({ op: "spirale", radius: D / 2, steigung: steig, windungen: n, draht: 2 * r })).id, ax = f.achse || "Y", Mx = new THREE.Matrix4();
+          if (ax === "X") Mx.makeRotationZ(-Math.PI / 2); else if (ax === "Z") Mx.makeRotationX(Math.PI / 2); Mx.setPosition(+f.x || 0, +f.y || 0, +f.z || 0);
+          const M = Mx.multiply(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1));   // Schraubenlinie um Z → um Y (Vertauschen y/z), dann Achse und Lage wie im Netz
+          await wirkeKoerper(f, (await x({ op: "matrix", ziel: id, m: matrixZeilen(M.elements) })).id);
+        } catch (e) { if ((f.vorgang || "neu") === "neu") nicht.set(f.id, `Spirale: ${e.message}`); else markiereZiel(f, `${f.name}: ${e.message}`); }
       } else if (f.typ === "rippe") { // Rechteckstab je Teilstrecke (verlängert um die halbe Dicke), in der Skizzenebene extrudiert
         try {
           const s0 = finde(f.skizze), kette = s0 && ketten(s0)[f.kette || 0]; if (!kette) throw new Error("Skizze hat keinen offenen Linienzug (Verlauf der Rippe)");

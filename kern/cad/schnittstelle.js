@@ -32,6 +32,7 @@
 //   bohrung     ziel, punkt, richtung, d, tiefe? | durch?, senkung? { d, winkel } → { id }
 //   schale      ziel, dicke, offen: [Referenz]            → { id }
 //   transformieren ziel, verschieben?, drehen? { winkel, punkt, achse }, spiegeln? { punkt, normale } → { id }
+//   spirale     radius, steigung, windungen, draht  → { id }   (Schraubenfeder um +Z, rechtsgängig, Start bei (radius, 0, 0))
 //   verbund     ziele[], verschiebungen?[]  → { id }   (mehrere Körper als ein Objekt, ohne Boolesche Rechnung; verschiebungen[i] = Kopie von ziele[i] verschoben)
 //   halbraum    ziel, punkt, normale  → { id }   (entfernt die Seite, in die die Normale zeigt)
 //   matrix      ziel, m: [12] (3×4, zeilenweise; Drehung, Verschiebung, Spiegelung) → { id }
@@ -88,6 +89,7 @@ export function pruefeKommando(k) {
     case "zylinder": pos("r", k.r); pos("h", k.h); break;
     case "kegel": if (!(k.r1 >= 0 && k.r2 >= 0 && k.r1 + k.r2 > 0)) fehler("kegel: Radien ≥ 0, nicht beide 0"); pos("h", k.h); break;
     case "kugel": pos("r", k.r); break;
+    case "spirale": pos("radius", k.radius); pos("steigung", k.steigung); pos("windungen", k.windungen); pos("draht", k.draht); break;
     case "extrusion": if (!k.profil?.segmente?.length) fehler("extrusion: Profil fehlt"); if (!zahl(k.hoehe) || k.hoehe === 0) fehler("extrusion: hoehe ≠ 0"); break;
     case "verrunden": pos("r", k.r); if (!k.kanten?.length) fehler("verrunden: keine Kanten"); break;
     case "fasen": pos("d", k.d); if (!k.kanten?.length) fehler("fasen: keine Kanten"); break;
