@@ -246,7 +246,8 @@
       "tests": [
         "pruefen",
         "rundblech",
-        "detail3d"
+        "detail3d",
+        "exaktrest"
       ]
     },
     {

@@ -149,7 +149,11 @@ export async function occtKern({ wasmUrl } = {}) {
     }),
     verrunden: (k) => versuch("Verrunden", () => { const a = kopie(k.ziel), ks = kantenWahl(a, k.kanten); const f = a.fillet(k.r, (e) => e.inList(ks)); weg(a); return ergebnis(f, "Verrunden"); }),
     fasen: (k) => versuch("Fasen", () => { const a = kopie(k.ziel), ks = kantenWahl(a, k.kanten); const f = a.chamfer(k.d, (e) => e.inList(ks)); weg(a); return ergebnis(f, "Fasen"); }),
-    schale: (k) => versuch("Schale", () => { const a = kopie(k.ziel), fs = flaechenWahl(a, k.offen ?? []); const f = a.shell(k.dicke, (x) => x.inList(fs)); weg(a); return ergebnis(f, "Schale"); }),
+    schale: (k) => versuch("Schale", () => {
+      const a = kopie(k.ziel), fs = flaechenWahl(a, k.offen ?? []); let f = a.shell(k.dicke, (x) => x.inList(fs)); weg(a);
+      if (!fs.length) { const g = kopie(k.ziel), h = g.cut(f); weg(g, f); f = h; }   // ohne offene Fläche liefert der Kern den inneren Körper: Hohlkörper = Körper − Innenkörper
+      return ergebnis(f, "Schale");
+    }),
     bohrung: (k) => versuch("Bohrung", () => {
       const ziel = kopie(k.ziel), dir = norm(k.richtung), g = ziel.boundingBox.bounds;
       const tiefe = k.durch ? Math.hypot(...[0, 1, 2].map((i) => g[1][i] - g[0][i])) * 2 + 10 : k.tiefe;

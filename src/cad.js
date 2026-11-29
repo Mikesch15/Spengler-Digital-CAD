@@ -7863,6 +7863,8 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
   const lauf = step ? null : ++exaktLauf, stand = regenStand, uebernommen = new Set(), K = kern(), ids = [], koerper = new Map(), nicht = new Map(), blech = new Map(), netzVon = new Map(), stirnExaktIds = new Set(); // netzVon: Körperschlüssel → fid des Netzes (Kopien «id:k» → «id:k:0»)
   const x = async (k) => { const r = await K.ausfuehren(k); if (r.id) ids.push(r.id); return r; };
   const vereinige = async (liste) => { let a = liste[0]; for (const b of liste.slice(1)) a = (await x({ op: "boolesch", art: "vereinigen", a, b })).id; return a; };
+  // Exakte Körper eines Ziel-Features: ein Körper (Schlüssel = Feature-ID) oder mehrere (Flächenblech: «id:i», Kopien «id:k:n»), in Netz-Reihenfolge
+  const quellenVon = (z) => { const out = []; for (const m of [koerper, blech]) for (const k of m.keys()) if (k === z || String(k).startsWith(z + ":")) out.push({ m, k }); return out.sort((a, b) => String(a.k).localeCompare(String(b.k), undefined, { numeric: true })); };
   const markiereZiel = (f, grund) => { if (f.ziel && f.ziel !== "alle") nicht.set(f.ziel, grund); else for (const k of koerper.keys()) nicht.set(k, grund); };
   // Abrunden/Fasen einer Extrusion wie gerundeteExtrusion(): erst Kanten entlang der Extrusion, dann Boden/Deckel
   const kantenRunden = async (w, kr, f, s) => {
@@ -7911,14 +7913,26 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
         catch (e) { nicht.set(z, `${f.name}: ${e.message}`); }
       } else if (f.typ === "schale") { // Wände nach innen, Boden/Deckel der Extrusion offen
         const z = finde(f.ziel); if (!koerper.has(f.ziel) || nicht.has(f.ziel)) continue;
-        if (!["oben", "unten", "beide"].includes(f.offen)) { nicht.set(f.ziel, "Schale ohne offene Seite noch nicht exakt"); continue; }
         try {
           const lage = extrusionsHoehen({ ebene: E_(finde(z.skizze).ebene), abstand: zweiseitig(z, "abstand", "abstand2").tiefe, richtung: zweiseitig(z, "abstand", "abstand2").richtung });
-          const offen = extrusionsFlaechen(await K.ausfuehren({ op: "topologie", ziel: koerper.get(f.ziel) }), lage, f.offen);
+          const offen = ["oben", "unten", "beide"].includes(f.offen) ? extrusionsFlaechen(await K.ausfuehren({ op: "topologie", ziel: koerper.get(f.ziel) }), lage, f.offen) : [];   // ohne offene Seite: Hohlkörper
           koerper.set(f.ziel, (await x({ op: "schale", ziel: koerper.get(f.ziel), dicke: f.dicke > 0 ? f.dicke : 2, offen })).id);
         } catch (e) { nicht.set(f.ziel, `${f.name}: ${e.message}`); }
       } else if (f.typ === "teilen") { // Körper an einer Ebene teilen: Halbräume; der obere Teil bleibt am Ziel, der untere wird «Teilen:0»
         const quelleT = blech.has(f.ziel) ? blech : koerper;   // Blechprofil (ein Körper) oder Volumenkörper
+        const qs = quellenVon(f.ziel);
+        if (qs.length > 1 || (qs.length === 1 && qs[0].k !== f.ziel)) {   // mehrere Körper (Flächenblech …): jeder wird geteilt, der untere Teil heisst «Teilen:n»
+          if (qs.some((q) => nicht.has(q.k))) continue;
+          try {
+            const e = bezugEbene(f.ebene), wo = f.behalten === "oben" ? [1] : f.behalten === "unten" ? [-1] : [1, -1];
+            for (const [n, q] of qs.entries()) {
+              const id0 = q.m.get(q.k), teile = [];
+              for (const sg of wo) teile.push((await x({ op: "halbraum", ziel: id0, punkt: e.o, normale: e.n.map((v) => -sg * v) })).id);
+              q.m.set(q.k, teile[0]); if (teile[1]) koerper.set(`${f.id}:${n}`, teile[1]);
+            }
+          } catch (e) { nicht.set(f.ziel, `${f.name}: ${e.message}`); }
+          continue;
+        }
         if (!quelleT.has(f.ziel) || nicht.has(f.ziel)) continue;
         try {
           const e = bezugEbene(f.ebene), id0 = quelleT.get(f.ziel), wo = f.behalten === "oben" ? [1] : f.behalten === "unten" ? [-1] : [1, -1], teile = [];
@@ -7928,9 +7942,25 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
       } else if (["kmuster", "kspiegel", "bewegen"].includes(f.typ)) { // wie koerperTransform(): Kopien «id:k» oder Lage ändern
         const z = f.ziel;
         const quelleM = blech.has(z) ? blech : koerper;   // Blechprofil (ein Körper) oder Volumenkörper
-        if (!quelleM.has(z) || nicht.has(z)) continue;
         const kopie = f.typ === "kspiegel" || f.typ === "kmuster" || f.kopie;
         const anzahl = f.typ === "kmuster" ? (f.art === "kreis" ? Math.max(2, Math.round(f.anzahl)) : Math.max(1, Math.round(f.anzahl || 1)) * Math.max(1, Math.round(f.anzahl2 || 1))) : 2;
+        const qm = quellenVon(z);
+        if (qm.length > 1 || (qm.length === 1 && qm[0].k !== z)) {   // mehrere Körper (Flächenblech …): jeder Körper n wird kopiert («id:k:n») bzw. bewegt
+          if (qm.some((q) => nicht.has(q.k))) continue;
+          try {
+            for (const [n, q] of qm.entries()) {
+              let id = q.m.get(q.k);
+              for (let k = 1; k < anzahl; k++) {
+                const m = matrixZeilen(transformAus(f, k).elements);
+                if (!kopie) id = (await x({ op: "matrix", ziel: id, m })).id;
+                else koerper.set(`${f.id}:${k}:${n}`, (await x({ op: "matrix", ziel: q.m.get(q.k), m })).id);
+              }
+              if (!kopie) q.m.set(q.k, id);
+            }
+          } catch (e) { nicht.set(z, `${f.name}: ${e.message}`); }
+          continue;
+        }
+        if (!quelleM.has(z) || nicht.has(z)) continue;
         try {
           let id = quelleM.get(z);
           for (let k = 1; k < anzahl; k++) {

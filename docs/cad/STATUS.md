@@ -14,7 +14,7 @@
 | G Release-QS | läuft mit: Regression `npm test` + App-Tests, Windows-CI |
 
 ## Noch Netz (bewusst mit Meldung, nie still angenähert)
-Sweep, Loft, STEP/STL-Import, Kehle/Grat, Skizzentext, Lupe/Detailansicht im Plan, Muster/Bewegen an Blechteilen, Schale ohne offene Seite, Kegel mit schrägem Anschnitt.
+Stand 29.11.2026 – noch Netz: Stirn-Quetschfalte (Lasche + Wand an der Stirn), Sweep mit Führungsschiene bzw. paralleler Ausrichtung, STL-Import und STEP-Import/Vorlagen ohne STEP-Körper, Skizzentext, Dach/Gebäude/Eindeckung (`kern/dach`), Lupe/Detailansicht im Plan. Seit 29.11.2026 exakt: Stirnlaschen/Endumschläge, Blechprofile an verschobenen Komponenten, Muster/Spiegeln/Bewegen/Teilen an Blechprofilen und Flächenblechen, Abrunden/Fasen an verschobenen Komponenten, Schale ohne offene Seite (Hohlkörper), Sweep/Loft/Kehle (siehe Tests `exaktrest`, `massimport`, `steckende`).
 
 ## Offen gegenüber dem Auftrag (Auswahl)
 - **Modellieren:** Gewinde, Entformung, Rippen, Teilen/Trennen, Flächen-Versatz/Trimmen, Direktmodellierung
