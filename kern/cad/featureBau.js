@@ -7,7 +7,7 @@ import { blechQuerschnitt, verschiebeProfil } from "./blech.js";
 import { berechne } from "../geometrie.js";
 import { freiesProfil } from "../profile.js";
 import { folge } from "../details.js";
-import { eckenFreiraum, eckFaktoren, gehrungEcken, gehrungLokal, teilGruppe, reichtBisAnfang, reichtBisEnde } from "../flaechenblech.js";
+import { flachProfil, eckenFreiraum, eckFaktoren, gehrungEcken, gehrungLokal, teilGruppe, reichtBisAnfang, reichtBisEnde } from "../flaechenblech.js";
 import { eckSchnitt2 } from "../quetschfalte.js";
 
 const kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -127,6 +127,7 @@ export function flaechenblechPlan(bl, ebene, m, seite = 1) {
       if (i === pk2.length - 1 && ecke.has((k + 1) % nE)) { const gl = gehrungLokal(ecke.get((k + 1) % nE), a, d, s, 0, false);
         if (gl) { const dK = gl.voll ? bl.opt?.kuerzen?.[`${k}:ende`] || 0 : 0, eb = { punkt: [0, 0, gl.z0 - dK], normale: [-gl.zx, -gl.zy, 1] }; if (gl.voll) { hr[1] = eb; zhi = Math.max(zhi, Math.max(...ebenenWerte(gl)) + 1); if (dK > 0) gehr.push({ punkt: [0, 0, gl.z0], normale: eb.normale, H: ecke.get((k + 1) % nE).H, ersetzt: 1 }); } else gehr.push({ ...eb, H: gl.H, ersetzt: 1 }); } }
       plan.prismen.push({
+        flach: flachProfil(p),   // flacher Falz/Saum: wird beim Bauen an den Flanschen zurückgeschnitten
         extrusion: { op: "extrusion", profil: bq.profil, ebene: { ursprung: [0, 0, zlo], x: [1, 0, 0], n: [0, 0, 1] }, hoehe: zhi - zlo },
         halbraeume: hr,
         gehrung: gehr,
@@ -158,6 +159,7 @@ export async function baueFlaechenblech(x, plan) {
     const q = (await x({ op: "quader", ...s.quader })).id, w = (await x({ op: "matrix", ziel: q, m: s.m })).id;
     k = (await x({ op: "boolesch", art: "abziehen", a: k, b: w })).id;
   }
+  const flache = [], werkzeuge = [];
   for (const p of plan.prismen) {
     let z = null;
     if (p.gehrung?.length) try { // Biegebereich (unten): statt der Eckenebene der Wand die Gehrungsebene; darüber (gerade Wand) bleibt der Eckenschnitt samt Kürzung
@@ -170,7 +172,21 @@ export async function baueFlaechenblech(x, plan) {
     } catch { z = null; /* Gehrung nicht möglich: Prisma bleibt wie berechnet */ }
     if (!z) { z = (await x(p.extrusion)).id; for (const h of p.halbraeume) z = (await x({ op: "halbraum", ziel: z, ...h })).id; }
     z = (await x({ op: "matrix", ziel: z, m: p.m })).id;
-    k = (await x({ op: "boolesch", art: "vereinigen", a: k, b: z })).id;
+    if (p.flach) { flache.push(z); continue; }   // flache Profile (Falz, Saum) kommen zuletzt und werden zurückgeschnitten
+    werkzeuge.push(z); k = (await x({ op: "boolesch", art: "vereinigen", a: k, b: z })).id;
+  }
+  for (let z of flache) {   // Falz/Saum endet an einem Flansch (Wand), den er sonst durchstösst: an der Innenfläche des Flanschs zurückschneiden (Halbraum), damit er nicht durch die Wand ragt
+    for (const w of werkzeuge) {
+      try {
+        const sc = await x({ op: "boolesch", art: "schneiden", a: z, b: w }); if (!((await x({ op: "eigenschaften", ziel: sc.id })).volumen > 0.02)) continue;
+        const g = (await x({ op: "eigenschaften", ziel: z })).grenzen, mz = [0, 1, 2].map((i) => (g.min[i] + g.max[i]) / 2), rad = Math.hypot(...[0, 1, 2].map((i) => g.max[i] - g.min[i])) / 2;
+        const fl = (await x({ op: "topologie", ziel: w })).flaechen.filter((f) => f.typ === "PLANE" && f.normale && f.flaeche > 1);
+        let best = null; for (const f of fl) { const dist = [0, 1, 2].reduce((a, i) => a + (mz[i] - f.mitte[i]) * f.normale[i], 0); if (Math.abs(dist) < rad && dist > 0 && (!best || dist > best.dist)) best = { f, dist }; }   // Innenfläche: das Falzzentrum liegt vor ihr (Aussenseite des Flanschs liegt dahinter)
+        if (best) z = (await x({ op: "halbraum", ziel: z, punkt: best.f.mitte, normale: best.f.normale.map((v) => -v) })).id;
+        else z = (await x({ op: "boolesch", art: "abziehen", a: z, b: w })).id;
+      } catch { /* kein Überschnitt oder Schnitt nicht berechenbar */ }
+    }
+    werkzeuge.push(z); k = (await x({ op: "boolesch", art: "vereinigen", a: k, b: z })).id;
   }
   for (const r of plan.reliefs || []) { const q = (await x(r.extr ? { op: "extrusion", ...r.extr } : r.zyl ? { op: "zylinder", ...r.zyl } : { op: "quader", ...r.quader })).id, w = (await x({ op: "matrix", ziel: q, m: r.m })).id; k = (await x({ op: "boolesch", art: "abziehen", a: k, b: w })).id; } // Freistellungen
   return k;

@@ -181,7 +181,7 @@ function freistellen(ek, profile, kv, k, opt) {
   if (b) { ek[k].fr0 = b.fr; ek[k].bisU = b.bis; }
 }
 // Flaches Profil (Saum, Falz, Umschlag): Höhe über der Platte höchstens 4,5 Blechstärken – hat keine aufstehende Wand, an der sich eine Ecke bilden liesse
-function flachProfil(p) { const q = p?.quer || [], t = p?.t || 1; if (!q.length) return false; return Math.max(...q.map(([, y]) => Math.abs(y))) <= 4.5 * t; }
+export function flachProfil(p) { const q = p?.quer || [], t = p?.t || 1; if (!q.length) return false; return Math.max(...q.map(([, y]) => Math.abs(y))) <= 4.5 * t; }
 function quadratEcken(gruppen, profile, ek, opt = null) {
   const n = gruppen.length;
   gruppen.forEach((g, k) => {
