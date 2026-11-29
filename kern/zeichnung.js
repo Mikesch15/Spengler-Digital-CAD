@@ -1,6 +1,7 @@
 // Spengler Digital CAD – Kern: Querschnitt als SVG-Zeichnung (Werkstatt, Druck)
 // Blechmitte mit Schenkelmassen, Biegungen B1… und Kante A (grüner Punkt).
 import { polylinie, grenzen } from "./geometrie.js";
+import { abwicklungUmriss, laschenBiegelinien } from "./stirnflansch.js";
 
 const z = (v) => +v.toFixed(1);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -200,5 +201,28 @@ export function bausteinSvg(p, t, { breite = 320, hoehe = 220, rand = 26, schrif
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}" font-size="${schrift}" text-anchor="middle" dominant-baseline="middle">
 <style>.flaeche{fill:none;stroke:#8a969e;stroke-width:${papier ? 0.5 : 4};stroke-linecap:round}.kante{stroke:#1f5fbf;stroke-width:${papier ? 0.18 : 1};stroke-dasharray:${papier ? "1.5 1" : "4 3"}}.blech{fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round}.mass{font-family:Barlow,"Segoe UI",Arial,sans-serif;fill:currentColor}.biegung{font-family:Barlow,"Segoe UI",Arial,sans-serif;font-weight:600;fill:#c4352b}.hinweis{font-family:Arial,sans-serif;font-size:${schrift * 0.85}px;fill:#8a969e}</style>
 ${out.join("\n")}
+</svg>`;
+}
+
+// Zuschnitt-Detail an einer Stirnseite: Umriss des abgewickelten Blechs mit den Endumschlag-Laschen und den Ausklinkungen an den Biegezonen.
+// ende "S1" (Stückende) oder "S2" (Stückanfang); Fenster = Laschenhöhe + 45 mm Blech. Die Stirnkante liegt oben. Masse: Laschenhöhe, Breite der Ausklinkung.
+export function stirnDetailSvg(res, H, laschen, ende, { breite = 640, schrift = 12 } = {}) {
+  const ls = laschen.filter((q) => q.ende === ende); if (!ls.length) return "";
+  const W = res.zuschnitt, hu = Math.max(...ls.map((q) => q.laenge)), U = abwicklungUmriss(W, H, laschen), BL = laschenBiegelinien(H, laschen).filter((l) => ls.some((q) => Math.abs((q.ende === "S1" ? 0 : H) - l.a[1]) <= q.laenge + 1e-6));
+  const fenster = 45, rand = 22, S = (breite - 2 * rand) / Math.max(W, 1);
+  const Y = ende === "S1" ? (y) => (y + hu + 6) * S : (y) => (H + hu + 6 - y) * S, hSvg = (hu + 6 + fenster) * S + 2 * rand;
+  const X = (x) => z(rand + x * S), YY = (y) => z(rand + Y(y));
+  const inFenster = (y) => (ende === "S1" ? y <= fenster + 1e-6 : y >= H - fenster - 1e-6);
+  const pts = U.map(([x, y]) => [x, inFenster(y) ? y : (ende === "S1" ? fenster : H - fenster)]);
+  const pfad = pts.map(([x, y], i) => `${i ? "L" : "M"}${X(x)},${YY(y)}`).join(" ") + " Z";
+  const teile = [`<path d="${pfad}" class="umriss"/>`];
+  for (const b of res.biegungen) { const y1 = ende === "S1" ? fenster : H - fenster; const y0 = ende === "S1" ? -hu : H + hu; if (b.art === "Rundung") teile.push(`<rect x="${X(b.von)}" y="${YY(y0)}" width="${z((b.bis - b.von) * S)}" height="${z(Math.abs(YY(y1) - YY(y0)))}" class="rundung"/>`); else teile.push(`<line x1="${X(b.pos)}" y1="${YY(y0)}" x2="${X(b.pos)}" y2="${YY(y1)}" class="biegelinie"/>`); }
+  for (const l of BL) teile.push(`<line x1="${X(l.a[0])}" y1="${YY(l.a[1])}" x2="${X(l.b[0])}" y2="${YY(l.b[1])}" class="biegelinie"/>`);
+  const sorted = [...ls].sort((a, b) => a.s0 - b.s0), mass = [];
+  sorted.forEach((q) => mass.push(`<text x="${X((q.s0 + q.s1) / 2)}" y="${z(rand * 0.75)}" class="mass">Schenkel ${q.schenkel}: ${q.laenge.toFixed(1)} mm</text>`));
+  for (let i = 1; i < sorted.length; i++) { const a = sorted[i - 1].s1, b = sorted[i].s0; if (b > a + 0.5) mass.push(`<text x="${X((a + b) / 2)}" y="${z(rand + (hu + 6 + 14) * S)}" class="ausk">Ausklinkung ${(b - a).toFixed(1)}</text>`); }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${breite} ${z(hSvg)}" width="${breite}" font-size="${schrift}" text-anchor="middle">
+<style>.umriss{fill:none;stroke:currentColor;stroke-width:1.6}.rundung{fill:#c4352b;opacity:.15}.biegelinie{stroke:#c4352b;stroke-width:1.3;stroke-dasharray:10 3 2 3}.mass{font-family:"Segoe UI",Arial,sans-serif;fill:currentColor}.ausk{font-family:"Segoe UI",Arial,sans-serif;fill:#b26a00;font-size:${schrift - 1}px}</style>
+${teile.join("\n")}${mass.join("")}
 </svg>`;
 }

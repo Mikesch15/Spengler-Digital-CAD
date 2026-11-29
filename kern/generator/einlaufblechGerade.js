@@ -35,6 +35,13 @@ export function erzeuge(umschlag, opt = {}) {
   // Montage von links = Stück vor der Ecke (Stückende), von rechts = Stück nach der Ecke (Stückanfang).
   const laschen = new Map(), LASCHE = 15;
   plan.forEach((s, i) => { if (s.eckeEnde && c.stuecke[i].gehrung_rechts && plan[i + 1]?.eckeStart) { if (c.montage === "links") laschen.set(i, { ...(laschen.get(i) || {}), start: true }); else laschen.set(i + 1, { ...(laschen.get(i + 1) || {}), ende: true }); } });
+  // Endzugaben (Einstellung der App, meist 10 mm): Umschläge an beiden Blechflächen (Mass-A-Schenkel und Restschenkel) am freien Anfang des ersten und am freien Ende
+  // des letzten Stücks. Mass-A-Schenkel: Umschlag zur Dachseite (hinten), Restschenkel: nach vorne (von der Dachseite weg) – wie die Umschläge des Profils selbst.
+  // anfang = Stückanfang in Laufrichtung (Stirn S2), ende = Stückende (Stirn S1).
+  const endumschlagVon = (i) => {
+    const a = i === 0 ? c.endzugabe_anfang_mm : 0, e = i === n - 1 ? c.endzugabe_ende_mm : 0;
+    return a > 0 || e > 0 ? { achse: 1, ...(a > 0 ? { anfang: a } : {}), ...(e > 0 ? { ende: e } : {}) } : null;
+  };
   const teile = plan.map((s, i) => {
     const st = c.stuecke[i], gehr = {}, { zeilen, steck } = bauSektionen(i);
     // Gehrung rechts = Stückende in Laufrichtung (Ebene liegt dort: z = 0 → "start"); links = Stückanfang (z = Länge → "ende")
@@ -50,10 +57,11 @@ export function erzeuge(umschlag, opt = {}) {
     const steckNotiz = konischNotiz;
     return {
       name: `${basis} ${i + 1}/${n} · ${s.laenge} mm`, blattname: `${basis} · ${s.laenge} mm${gehrung ? " · Gehrung" : ""}${steck?.laenge > 0 ? " · Steckende " + (steck.seite === "ende" ? "hinten" : "vorn") : ""}${c.konisch ? ` · konisch ${mm(c.stuecke[i].a_links)}→${mm(c.stuecke[i].a_rechts)}` : ""}`, komponente: `${basis} (Massaufnahme ${umschlag.quelle.id})`,
-      start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, staerke: c.dicke_mm, notiz: [notiz, steckNotiz].filter(Boolean).join(" "),
+      start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, staerke: c.dicke_mm, notiz: [notiz, steckNotiz, endumschlagVon(i) ? `Endzugabe als Umschlag (${[endumschlagVon(i).anfang ? "Anfang " + endumschlagVon(i).anfang : "", endumschlagVon(i).ende ? "Ende " + endumschlagVon(i).ende : ""].filter(Boolean).join(", ")} mm) an beiden Blechflächen: Mass-A-Schenkel zur Dachseite, Restschenkel nach vorne.` : ""].filter(Boolean).join(" "),
       ebeneFrei: ebeneStueck(s), frei: { achse: 1 }, gehrung, steck,
+      endumschlag: endumschlagVon(i),
       herkunft: { system: umschlag.quelle.system, messaufnahmeId: umschlag.quelle.id, projektId: umschlag.projekt.id, schema: umschlag.schema, version: umschlag.version,
-        stand: umschlag.quelle.aktualisiert, art: umschlag.art, dachseite, schluessel: "#" + i, staerke: c.dicke_mm, start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, gehrung, steck },
+        stand: umschlag.quelle.aktualisiert, art: umschlag.art, dachseite, schluessel: "#" + i, staerke: c.dicke_mm, start: -90, zeilen: JSON.parse(JSON.stringify(zeilen)), laenge: s.laenge, stueck: 1, gehrung, steck, endumschlag: endumschlagVon(i) },
     };
   });
   return { ok: true, fehler: [], warnungen: warn.filter((w) => !/Gehrung: 45°-Schnitt|Stücke mit Gehrung/.test(w)), teile, plan };

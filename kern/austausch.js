@@ -65,13 +65,14 @@ function einlaufblech(u, f, w) {
     const l = zahl(x?.laenge);
     if (!(l > 0) || l > 20000) f.push(`Stück ${i + 1}: Länge ${x?.laenge} mm ist nicht plausibel.`);
     const wk = zahl(x?.winkel ?? 0) || 0; if (Math.abs(wk) >= 180) f.push(`Stück ${i + 1}: Eckwinkel ${wk}° ist nicht möglich (nur −180° … 180°, ohne die Grenzen).`);
-    return { laenge_mm: l, stoss_mm: zahl(x?.stossStoss) || 0, winkel_grad: wk, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts, a_links: A, a_rechts: A, a_links_eng: aEng, a_rechts_eng: aEng };
+    return { laenge_mm: l, stoss_mm: zahl(x?.stossStoss) || 0, winkel_grad: wk, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts, a_links: A, a_rechts: A, a_links_eng: aEng, a_rechts_eng: aEng, ez_start: Math.max(0, zahl(x?.endzugabeStart) || 0), ez_ende: Math.max(0, zahl(x?.endzugabeEnd) || 0) };
   }) : [];
   if (!st.length) f.push("Keine Stücke erfasst.");
   if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: Schnitt durch die Ecklinie (Mass A), Innen-/Aussenecke aus dem Grundriss der Aufnahme.");
   if (um >= 0 && um <= 100) w.push(`Umschlag oben/unten ist in der Aufnahme nicht gespeichert – je ${Math.round(um * 5) / 10} mm angenommen (Summe ${um} mm aus Abwicklung − Mass A − Restbreite).`);
   if (f.length) return null;
-  return { schenkel: [], dicke_mm: t, mass_a_mm: A, mass_a_eng_mm: zahl(m.massAEng) > 0 ? zahl(m.massAEng) : Math.max(0, A - 2), enge_seite: m.engeSeite === "links" ? "links" : "rechts", montage: m.montage === "rechts" ? "rechts" : "links", winkel_grad: wi, rest_mm: rb, abwicklung_mm: ab, umschlag_mm: um / 2, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length };
+  const ezS = Math.max(0, ...st.map((x) => x.ez_start)), ezE = Math.max(0, ...st.map((x) => x.ez_ende));
+  return { endzugabe_anfang_mm: ezS, endzugabe_ende_mm: ezE, schenkel: [], dicke_mm: t, mass_a_mm: A, mass_a_eng_mm: zahl(m.massAEng) > 0 ? zahl(m.massAEng) : Math.max(0, A - 2), enge_seite: m.engeSeite === "links" ? "links" : "rechts", montage: m.montage === "rechts" ? "rechts" : "links", winkel_grad: wi, rest_mm: rb, abwicklung_mm: ab, umschlag_mm: um / 2, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length };
 }
 
 // Einlaufblech konisch: je Stück Mass A links/rechts (verläuft linear über die Länge), Dachneigung = Winkel zwischen den Schenkeln, Abwicklung = Streifenbreite.
@@ -93,13 +94,14 @@ function einlaufblechKonisch(u, f, w) {
       if (!(a > 0)) f.push(`Stück ${i + 1}: Mass A ${n} fehlt oder ist nicht grösser als 0.`);
       else if (!(rest(a) > 0)) f.push(`Stück ${i + 1}: Mass A ${n} (${a}) + Umschläge sind nicht kleiner als die Abwicklung (${ab}).`);
     }
-    return { laenge_mm: l, stoss_mm: zahl(x?.stossStoss) || 0, winkel_grad: wk, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts, a_links: aL, a_rechts: aR, a_links_eng: eL, a_rechts_eng: eR };
+    return { laenge_mm: l, stoss_mm: zahl(x?.stossStoss) || 0, winkel_grad: wk, gehrung_links: !!x?.gehrungLinks, gehrung_rechts: !!x?.gehrungRechts, a_links: aL, a_rechts: aR, a_links_eng: eL, a_rechts_eng: eR, ez_start: Math.max(0, zahl(x?.endzugabeStart) || 0), ez_ende: Math.max(0, zahl(x?.endzugabeEnd) || 0) };
   }) : [];
   if (!st.length) f.push("Keine Stücke erfasst.");
   st.forEach((x, i) => { const n = st[i + 1]; if (n && x.winkel_grad === 0 && !x.gehrung_rechts && Math.abs(x.a_rechts - n.a_links) > 0.5) w.push(`Stück ${i + 1}/${i + 2}: Mass A rechts (${x.a_rechts}) ≠ Mass A links des Folgestücks (${n.a_links}) – am Stoss entsteht eine Stufe.`); });
   if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Stücke mit Gehrung: Schnitt durch die Ecklinie, Innen-/Aussenecke aus dem Grundriss und der gewählten Dachseite.");
   if (f.length) return null;
-  return { schenkel: [], dicke_mm: t, winkel_grad: wi, abwicklung_mm: ab, umschlag_mm: umschlag, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length, enge_seite: m.engeSeite === "links" ? "links" : "rechts", montage: m.montage === "rechts" ? "rechts" : "links", konisch: true, mass_a_mm: st[0].a_links, mass_a_eng_mm: st[0].a_links_eng };
+  const ezS = Math.max(0, ...st.map((x) => x.ez_start)), ezE = Math.max(0, ...st.map((x) => x.ez_ende));
+  return { endzugabe_anfang_mm: ezS, endzugabe_ende_mm: ezE, schenkel: [], dicke_mm: t, winkel_grad: wi, abwicklung_mm: ab, umschlag_mm: umschlag, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length, enge_seite: m.engeSeite === "links" ? "links" : "rechts", montage: m.montage === "rechts" ? "rechts" : "links", konisch: true, mass_a_mm: st[0].a_links, mass_a_eng_mm: st[0].a_links_eng };
 }
 
 // Prüft einen Umschlag. Ergebnis: { ok, fehler[], warnungen[], cad } – cad nur wenn ok. Nie werfen.

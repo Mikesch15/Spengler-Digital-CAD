@@ -78,6 +78,15 @@ ok(Math.max(...spanne(x)) > 2170 + 80 && Math.max(...spanne(x)) < 2170 + 130, `G
 ok(Math.abs(ef[1].ebeneFrei.o[0] - 4070) < 1e-6 && ef[0].steck?.seite === "ende" && ef[0].steck.laenge === 70, "Stoss überlappt: Stück 2 beginnt bei 2000, endet bei 4070; Stück 1 hat ein 70-mm-Steckende");
 // Stück 1 liegt in +x: Ausdehnung in x ≈ 2070, in z (Dachseite rechts = +z) ≈ Schenkelbreite
 ok(y[2][0] < -80 && y[2][1] < 5, "Dachseite links: Restschenkel liegt links der Laufrichtung (−z)");
+// Endzugaben als Umschläge an beiden Blechflächen (Stirn S2 am ersten, S1 am letzten Stück)
+const ek = await s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profilkante" && f.endzugabe));
+ok(ek.length === 4 && ek.filter((x) => x.ende === "S2" && x.ziel === ef[0].id).length === 2 && ek.filter((x) => x.ende === "S1" && x.ziel === ef[6].id).length === 2, "Endzugaben: je 2 Umschläge (Mass-A-Schenkel und Restschenkel) am Anfang des ersten und am Ende des letzten Stücks");
+const e0 = ek.filter((x) => x.ziel === ef[0].id).sort((a, b) => a.schenkel - b.schenkel);
+ok(e0[0].schenkel === 2 && e0[1].schenkel === 3 && e0[0].wert.werkzeug.seite === -e0[1].wert.werkzeug.seite && e0[0].wert.werkzeug.laenge === 10, "Mass-A-Schenkel (2) und Restschenkel (3): Umschläge zu entgegengesetzten Seiten, 10 mm");
+const st0 = await s.evaluate((id) => window.sdcadTest.stirn(id), ef[0].id), dxf0 = await s.evaluate((id) => window.sdcadTest.dxf(id), ef[0].id);
+ok(st0.length === 2 && st0.every((l) => l.ende === "S2" && l.laenge > 10 && l.laenge < 14) && !(await s.evaluate((id) => window.sdcadTest.stirnFehler(id), ef[0].id)), `Abwicklung: 2 Laschen (je ≈ ${st0[0]?.laenge?.toFixed(1)} mm Zuschnitt) ohne Fehler; zwischen den Laschen bleibt die Biegezone ausgeklinkt (${st0.map((l) => l.s0.toFixed(0) + "–" + l.s1.toFixed(0)).join(" | ")})`);
+ok(/Stirnflansch 2 Laschen/.test(dxf0) && (dxf0.match(/\nZUSCHNITT\n/g) || []).length > 8, "DXF: Zuschnitt-Umriss mit den Laschen und Ausklinkungen");
+ok(st0[0].s1 < st0[1].s0, "Laschen überlappen sich in der Abwicklung nicht (Ausschnitt an der Biegung B2)");
 // Einlaufblech konisch aus derselben Liste
 await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="115"]').click(); await s.waitForTimeout(2000);
 const kf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 115);
@@ -99,6 +108,10 @@ ok(nUeb === 2 && /Montageübersicht/.test(bl) && /class="pos"/.test(bl), "Druck:
 ok(nBlatt >= 3 && nBlatt < 20, `Druck: gleiche Stücke zusammengefasst (${nBlatt} Blätter für 7 + 4 Einlaufbleche, 2 Profile, 1 Traufblech)`);
 await s.click("#maZu"); await s.waitForTimeout(500); await s.click("text=Iso"); await s.waitForTimeout(400); await s.click("text=Alles"); await s.waitForTimeout(1200); await bild("3-modell");
 if (SHOT) { await s.evaluate(() => window.sdcadTest.setzeKamera([9300, 900, 1100], [8380, 0, 150])); await s.waitForTimeout(700); await bild("4-ecke-innen"); await s.evaluate(() => window.sdcadTest.setzeKamera([7600, 900, -900], [8380, 0, 150])); await s.waitForTimeout(700); await bild("5-ecke-aussen-seite"); }
+if (SHOT) {
+  await s.evaluate(() => window.sdcadTest.setzeKamera([-230, 120, -230], [0, -30, -40])); await s.waitForTimeout(800); await bild("8-endumschlag-3d");
+  const hb = await s.evaluate((id) => window.sdcadTest.blatt(id), ef[0].id); await s.evaluate((h) => { document.getElementById("druck").innerHTML = h; }, hb); await s.emulateMedia({ media: "print" }); await s.setViewportSize({ width: 794, height: 1500 }); await s.waitForTimeout(500); await s.screenshot({ path: SHOT + "/7-blatt-endumschlag.png", fullPage: true }); await s.emulateMedia({ media: "screen" }); await s.setViewportSize({ width: 1280, height: 800 }); await s.evaluate(() => { document.getElementById("druck").innerHTML = ""; });
+}
 if (SHOT) { await s.evaluate((h) => { document.getElementById("druck").innerHTML = h; }, bl); await s.emulateMedia({ media: "print" }); await s.setViewportSize({ width: 794, height: 1123 }); await s.waitForTimeout(500); await s.screenshot({ path: SHOT + "/6-blaetter.png", fullPage: true }); await s.emulateMedia({ media: "screen" }); await s.setViewportSize({ width: 1280, height: 800 }); await s.evaluate(() => { document.getElementById("druck").innerHTML = ""; }); }
 ok(!probleme.length, "Keine Skriptfehler " + probleme.join("|"));
 await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Massimport: alle Tests bestanden"); process.exit(fehler ? 1 : 0);
