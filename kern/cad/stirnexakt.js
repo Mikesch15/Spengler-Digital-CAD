@@ -32,7 +32,20 @@ export function stirnLaschenBau({ laschen, t, ebene: E, versatz = [0, 0], zStart
       const g1 = gehrungVersatz(l.gehrungStart, 1), sl = gehrungVersatz(l.gehrungStart, 2) - g1;
       schnitte.push({ punkt: wp(pkt(-(g1 - sl))), normale: wl([-d[0] - sl * eyL[0], -d[1] - sl * eyL[1], 0]) });
     }
-    out.push({ ende: l.ende, schenkel: l.schenkel, kommando, schnitte: schnitte.map((s) => ({ punkt: s.punkt, normale: (() => { const n = hyp(...s.normale); return s.normale.map((x) => x / n); })() })) });
+    // Gehrung 45° (Endzugabe am Umschlag des Profils): schräger Schnitt der Lasche (Ebene senkrecht zur Blechfläche, 45° in der Draufsicht) und Kerbe im Umschlag-Schenkel
+    const kerben = [], schr = [];
+    for (const [seite, mt] of [["start", l.mitreStart], ["ende", l.mitreEnde]]) {
+      if (!mt) continue;
+      const st = seite === "start", sa = st ? -mt.g / 2 : len + mt.g / 2, e = st ? [d[0], d[1], sg] : [-d[0], -d[1], sg], pS = wp(pkt(sa)), grad = e.map((v) => v / Math.hypot(...e));
+      schr.push({ punkt: pS, normale: wl(grad.map((v) => -v)) });   // Lasche: nur die Seite mit f ≥ 0 bleibt
+      if (!mt.nb) continue;
+      const nd = [mt.nb.p2[0] - mt.nb.p1[0], mt.nb.p2[1] - mt.nb.p1[1]], nl = hyp(...nd) || 1, nu = [nd[0] / nl, nd[1] / nl], nn = [-nu[1], nu[0]], h = t / 2 + 0.03;
+      const q = (a, b2) => [mt.nb.p1[0] + versatz[0] + nu[0] * a + nn[0] * b2, mt.nb.p1[1] + versatz[1] + nu[1] * a + nn[1] * b2];
+      const poly = [q(-0.2, -h), q(nl + 0.2, -h), q(nl + 0.2, h), q(-0.2, h)], D = mt.tiefe, z0 = sg > 0 ? zz - D : zz - 0.5, hoch = D + 0.5;
+      kerben.push({ kommando: { op: "extrusion", profil: { start: poly[0], segmente: [...poly.slice(1), poly[0]].map((p) => ({ bis: p })) }, ebene: { ursprung: wp([0, 0, z0]), x: wl([1, 0, 0]), n: wl([0, 0, 1]) }, hoehe: hoch }, schnitt: { punkt: pS, normale: wl(grad.map((v) => -v)) } });   // Kerbe: nur der Teil mit f ≥ 0 (dort gewinnt die Endzugabe) wird aus dem Umschlag-Schenkel geschnitten
+    }
+    schnitte.push(...schr);
+    out.push({ kerben, ende: l.ende, schenkel: l.schenkel, kommando, schnitte: schnitte.map((s) => ({ punkt: s.punkt, normale: (() => { const n = hyp(...s.normale); return s.normale.map((x) => x / n); })() })) });
   }
   return out;
 }

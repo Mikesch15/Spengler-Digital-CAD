@@ -3481,7 +3481,7 @@ $("labels").addEventListener("pointerover", (e) => { // auch die Beschriftung «
 // Nachträgliche Kantenbausteine eines Blechprofils (Kante A = Anfang, B = Ende) als Verlängerung der Abkantfolge
 // Stirnflansche an Anfang (S1) und Ende (S2) der Länge, je Schenkel (0 = alle geraden Schenkel)
 function stirnErweiterungen(f, m) {
-  return doc.features.filter((x) => x.typ === "profilkante" && x.ziel === f.id && !x._aus && (x.ende === "S1" || x.ende === "S2")).map((x) => { const b = werkzeugAuf(bausteinFuer(x.wert), m); return b && String(b.folge ?? "").trim() ? { ende: x.ende, schenkel: +x.schenkel || 0, zeilen: folge(`1 ${bausteinFolge(b, m)}`), mitUmschlag: !!x.endzugabe } : null; }).filter(Boolean);
+  return doc.features.filter((x) => x.typ === "profilkante" && x.ziel === f.id && !x._aus && (x.ende === "S1" || x.ende === "S2")).map((x) => { const b = werkzeugAuf(bausteinFuer(x.wert), m); return b && String(b.folge ?? "").trim() ? { ende: x.ende, schenkel: +x.schenkel || 0, zeilen: folge(`1 ${bausteinFolge(b, m)}`), mitUmschlag: !!x.endzugabe, hNenn: +(b.laenge ?? x.wert?.werkzeug?.laenge) || 0 } : null; }).filter(Boolean);
 }
 function profilErweiterungen(f, m) {
   return doc.features.filter((x) => x.typ === "profilkante" && x.ziel === f.id && !x._aus && x.ende !== "S1" && x.ende !== "S2").map((x) => { const b = werkzeugAuf(bausteinFuer(x.wert), m); return b && String(b.folge ?? "").trim() ? { ende: x.ende === "B" ? "B" : "A", zeilen: folge(`1 ${bausteinFolge(b, m)}`) } : null; }).filter(Boolean).concat(doc.features.filter((x) => x.typ === "naht" && !x._aus).flatMap((x) => ["a", "b"].filter((s) => x[s]?.ziel === f.id && (x[s].key === "A" || x[s].key === "B")).map((s) => { const fo = nahtFolgen(x, m)[s]; if (!fo) return null; const hat = !/^0 /.test(fo.folge), flach = /^0 ([\d.]+)$/.exec(fo.folge.trim()), kuerzen = Math.max(0, -(fo.versatz || 0) - (flach ? +flach[1] : 0)); return hat || kuerzen ? { ende: x[s].key, zeilen: hat ? folge(`1 ${fo.folge}`) : [], kuerzen } : null; }).filter(Boolean))); // Rücksetzung des nicht abgesetzten Blechs auch an Blechprofilen (kuerzen)
@@ -7766,6 +7766,10 @@ async function stirnExaktAnfuegen(f, m, id, sk) {
   if (f._stirn.some((l) => l.quetschListe?.length)) {   // Quetschfalte: Wand reicht an der Ecke über die Stirn (verlängerter Körper); die Keile (Rampe vor der Ecke) werden VOR den Laschen abgezogen
     const { keile } = stirnWandKeile({ laschen: f._stirn, ebene: E, versatz: vzf, zStart: z0, zEnde: z0 + zw.tiefe });
     for (const k of keile) id = (await kern().ausfuehren({ op: "boolesch", art: "abziehen", a: id, b: (await kern().ausfuehren(k.kommando)).id })).id;
+  }
+  for (const t of teile) for (const kb of t.kerben || []) {   // Gehrung 45°: Kerbe im Umschlag-Schenkel (Keil mit f < 0) vom Körper abziehen, bevor die Lasche angefügt wird
+    let w = (await kern().ausfuehren(kb.kommando)).id; w = (await kern().ausfuehren({ op: "halbraum", ziel: w, ...kb.schnitt })).id;
+    id = (await kern().ausfuehren({ op: "boolesch", art: "abziehen", a: id, b: w })).id;
   }
   for (const t of teile) {
     let b = (await kern().ausfuehren(t.kommando)).id;

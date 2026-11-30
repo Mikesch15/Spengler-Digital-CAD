@@ -59,12 +59,16 @@ export function stirnLaschen(res, extras, m) {
     const wahl = x.schenkel > 0 ? bereiche.filter((b) => b.nr === x.schenkel) : bereiche;
     if (!wahl.length) fehler.push(`Schenkel ${x.schenkel} gibt es nicht (gerade Schenkel: 1–${bereiche.length})`);
     const bgn = pfad.find((e) => e.typ === "bogen"), lin = pfad.filter((e) => e.typ === "linie"), einzel = biegungen.length === 1 && bgn ? { rm: bgn.rm, winkel: bgn.winkel, gerade: lin[0] ? hyp(lin[0].p2[0] - lin[0].p1[0], lin[0].p2[1] - lin[0].p1[1]) : 0 } : null; // einfache Lasche (eine Biegung) – Voraussetzung für die Quetschfalte
-    for (const b of wahl) laschen.push({ mitUmschlag: !!x.mitUmschlag, ende: x.ende, schenkel: b.nr, s0: b.s0, s1: b.s1, p1: b.p1, p2: b.p2, laenge, biegungen, ring, pfad, einzel, b });
+    for (const b of wahl) laschen.push({ mitUmschlag: !!x.mitUmschlag, hNenn: +x.hNenn || 0, ende: x.ende, schenkel: b.nr, s0: b.s0, s1: b.s1, p1: b.p1, p2: b.p2, laenge, biegungen, ring, pfad, einzel, b });
   }
+  const bereichNr = (nr) => { const q = bereiche.find((c) => c.nr === nr); return q ? { p1: q.p1, p2: q.p2, laenge: q.laenge } : null; };
   for (const l of laschen) { // Gehrung nur, wenn der Nachbarschenkel an derselben Stirnseite auch eine Lasche hat
     const hat = (nr) => laschen.some((q) => q.ende === l.ende && q.schenkel === nr);
-    const umschlag = (bg) => l.mitUmschlag && bg && Math.abs(bg.winkel) >= 170;   // Endzugabe: auch am Umschlag des Profils (180°-Biegung) Gehrung, ohne dort eine zweite Lasche zu setzen
-    l.gehrungStart = l.b.vor && (hat(l.schenkel - 1) || umschlag(l.b.vor)) ? l.b.vor : null; l.gehrungEnde = l.b.nach && (hat(l.schenkel + 1) || umschlag(l.b.nach)) ? l.b.nach : null; l.vor = l.b.vor; l.nach = l.b.nach; delete l.b; delete l.mitUmschlag;
+    // Endzugabe am Umschlag des Profils (180°-Biegung): Gehrung 45° wie ein Bilderrahmen – die Endzugabe endet schräg, der Umschlag des Profils wird am Ende schräg angeschnitten (keine zweite Lasche)
+    const umschlag = (bg) => l.mitUmschlag && bg && Math.abs(bg.winkel) >= 170;
+    const mStart = umschlag(l.b.vor) && !hat(l.schenkel - 1), mEnde = umschlag(l.b.nach) && !hat(l.schenkel + 1);
+    l.mitreStart = mStart ? { g: l.b.vor.g || 0, nb: bereichNr(l.schenkel - 1), tiefe: l.hNenn || 10 } : null; l.mitreEnde = mEnde ? { g: l.b.nach.g || 0, nb: bereichNr(l.schenkel + 1), tiefe: l.hNenn || 10 } : null;
+    l.gehrungStart = !mStart && l.b.vor && hat(l.schenkel - 1) ? l.b.vor : null; l.gehrungEnde = !mEnde && l.b.nach && hat(l.schenkel + 1) ? l.b.nach : null; l.vor = l.b.vor; l.nach = l.b.nach; delete l.b;
   }
   return { laschen, fehler };
 }
@@ -75,22 +79,31 @@ const stuetz = (l) => [0, ...l.biegungen.map((b) => b.pos).filter((p) => p > 0 &
 const gleichP = (a, b) => hyp(a[0] - b[0], a[1] - b[1]) < 1e-9;
 function quetschFolge(q) { const f = q.flach, z = f.z; return [f.P2, ...(gleichP(f.P2s, f.P2) ? [] : [f.P2s]), f.C, ...(gleichP(f.P1s, f.P1) ? [] : [f.P1s]), f.P1]; }
 const qSeite = (l, seite) => (l.quetschListe || []).find((q) => q.seite === seite);
+// Gehrung 45° (Endzugabe am Umschlag des Profils): linke/rechte Kante der Lasche bei der abgewickelten Stelle p (0 = Stirnkante) und Eckpunkte der Kerbe im Umschlag-Schenkel
+const mitreLinks = (l, p) => (l.mitreStart ? Math.max(l.s0, l.s0 - l.mitreStart.g / 2 + p) : null);
+const mitreRechts = (l, p) => (l.mitreEnde ? Math.min(l.s1, l.s1 + l.mitreEnde.g / 2 - p) : null);
 export function abwicklungUmriss(W, H, laschen) {
   const hat = (ende, seite) => laschen.some((l) => l.ende === ende && qSeite(l, seite));
-  const u = hat("S1", "vor") ? [] : [[0, 0]], o = [];
+  const kante = (l, P) => { const ps = new Set(P.map((q) => q[0])); const extra = []; if (l.mitreStart && l.mitreStart.g / 2 > 0 && l.mitreStart.g / 2 < l.laenge) extra.push(l.mitreStart.g / 2); if (l.mitreEnde && l.mitreEnde.g / 2 > 0 && l.mitreEnde.g / 2 < l.laenge) extra.push(l.mitreEnde.g / 2); for (const e of extra) if (!ps.has(e)) P.push([e, laschenHoehe(l, e)]); P.sort((a, c) => a[0] - c[0]); return P; };
+  // Kerben im Umschlag-Schenkel (Ecke der Abwicklung): Diagonale von der Ecke (Faltachse am Stirnrand) unter 45° nach innen bis zur Tiefe N
+  const yIn = (ende, d) => (ende === "S1" ? d : H - d);
+  const kerbeLinks = (ende, l) => { const sa = l.s0 - l.mitreStart.g / 2, N = l.mitreStart.tiefe, t = Math.min(N, sa), pts = []; if (sa - t > 1e-9) pts.push([0, yIn(ende, N)], [sa - t, yIn(ende, N)]); else pts.push([0, yIn(ende, sa)]); pts.push([sa, yIn(ende, 0)]); return pts; };
+  const kerbeRechts = (ende, l) => { const sa = l.s1 + l.mitreEnde.g / 2, N = l.mitreEnde.tiefe, t = Math.min(N, W - sa), pts = [[sa, yIn(ende, 0)]]; if (sa + t < W - 1e-9) pts.push([sa + t, yIn(ende, N)], [W, yIn(ende, N)]); else pts.push([W, yIn(ende, t)]); return pts; };
+  const links = (ende) => laschen.filter((q) => q.ende === ende).sort((a, b) => a.s0 - b.s0)[0], rechts = (ende) => laschen.filter((q) => q.ende === ende).sort((a, b) => b.s0 - a.s0)[0];
+  const u = hat("S1", "vor") ? [] : links("S1")?.mitreStart ? kerbeLinks("S1", links("S1")) : [[0, 0]], o = [];
   for (const l of laschen.filter((q) => q.ende === "S1").sort((a, b) => a.s0 - b.s0)) {
-    const P = stuetz(l).map((p) => [p, laschenHoehe(l, p)]), qv = qSeite(l, "vor"), qn = qSeite(l, "nach");
-    if (qv) u.push(...quetschFolge(qv)); else for (const [p, v] of P) u.push([l.s0 + laschenStart(l, v), -p]);
-    if (qn) u.push(...quetschFolge(qn)); else for (const [p, v] of [...P].reverse()) u.push([l.s1 + laschenEnde(l, v), -p]);
+    const P = kante(l, stuetz(l).map((p) => [p, laschenHoehe(l, p)])), qv = qSeite(l, "vor"), qn = qSeite(l, "nach");
+    if (qv) u.push(...quetschFolge(qv)); else for (const [p, v] of P) u.push([l.mitreStart ? mitreLinks(l, p) : l.s0 + laschenStart(l, v), -p]);
+    if (qn) u.push(...quetschFolge(qn)); else for (const [p, v] of [...P].reverse()) u.push([l.mitreEnde ? mitreRechts(l, p) : l.s1 + laschenEnde(l, v), -p]);
   }
-  if (!hat("S1", "nach")) u.push([W, 0]);
-  if (!hat("S2", "nach")) u.push([W, H]);
+  if (!hat("S1", "nach")) u.push(...(rechts("S1")?.mitreEnde ? kerbeRechts("S1", rechts("S1")) : [[W, 0]]));
+  if (!hat("S2", "nach")) u.push(...(rechts("S2")?.mitreEnde ? kerbeRechts("S2", rechts("S2")).reverse() : [[W, H]]));
   for (const l of laschen.filter((q) => q.ende === "S2").sort((a, b) => b.s0 - a.s0)) {
-    const P = stuetz(l).map((p) => [p, laschenHoehe(l, p)]), qv = qSeite(l, "vor"), qn = qSeite(l, "nach");
-    if (qn) o.push(...quetschFolge(qn)); else for (const [p, v] of P) o.push([l.s1 + laschenEnde(l, v), H + p]);
-    if (qv) o.push(...quetschFolge(qv)); else for (const [p, v] of [...P].reverse()) o.push([l.s0 + laschenStart(l, v), H + p]);
+    const P = kante(l, stuetz(l).map((p) => [p, laschenHoehe(l, p)])), qv = qSeite(l, "vor"), qn = qSeite(l, "nach");
+    if (qn) o.push(...quetschFolge(qn)); else for (const [p, v] of P) o.push([l.mitreEnde ? mitreRechts(l, p) : l.s1 + laschenEnde(l, v), H + p]);
+    if (qv) o.push(...quetschFolge(qv)); else for (const [p, v] of [...P].reverse()) o.push([l.mitreStart ? mitreLinks(l, p) : l.s0 + laschenStart(l, v), H + p]);
   }
-  if (!hat("S2", "vor")) o.push([0, H]);
+  if (!hat("S2", "vor")) o.push(...(links("S2")?.mitreStart ? kerbeLinks("S2", links("S2")).reverse() : [[0, H]]));
   const pts = [...u, ...o].filter((p, i, a) => !i || hyp(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 1e-9);
   return pts;
 }
@@ -102,7 +115,7 @@ export function laschenBiegelinien(H, laschen) {
     const sg = q.ende === "S1" ? -1 : 1, y0 = q.ende === "S1" ? 0 : H;
     l.push({ a: [q.s0, y0], b: [q.s1, y0] });
     for (const b of q.biegungen) {
-      const v = laschenHoehe(q, b.pos), a = [q.s0 + laschenStart(q, v), y0 + sg * b.pos], c = [q.s1 + laschenEnde(q, v), y0 + sg * b.pos];
+      const v = laschenHoehe(q, b.pos), a = [q.mitreStart ? mitreLinks(q, b.pos) : q.s0 + laschenStart(q, v), y0 + sg * b.pos], c = [q.mitreEnde ? mitreRechts(q, b.pos) : q.s1 + laschenEnde(q, v), y0 + sg * b.pos];
       if (qSeite(q, "nach")) c[0] = qSeite(q, "nach").flach.O[0]; if (qSeite(q, "vor")) a[0] = qSeite(q, "vor").flach.O[0]; // Biegelinie der Lasche endet an der Ecke O
       l.push({ a, b: c });
     }
