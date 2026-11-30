@@ -3481,7 +3481,7 @@ $("labels").addEventListener("pointerover", (e) => { // auch die Beschriftung «
 // Nachträgliche Kantenbausteine eines Blechprofils (Kante A = Anfang, B = Ende) als Verlängerung der Abkantfolge
 // Stirnflansche an Anfang (S1) und Ende (S2) der Länge, je Schenkel (0 = alle geraden Schenkel)
 function stirnErweiterungen(f, m) {
-  return doc.features.filter((x) => x.typ === "profilkante" && x.ziel === f.id && !x._aus && (x.ende === "S1" || x.ende === "S2")).map((x) => { const b = werkzeugAuf(bausteinFuer(x.wert), m); return b && String(b.folge ?? "").trim() ? { ende: x.ende, schenkel: +x.schenkel || 0, zeilen: folge(`1 ${bausteinFolge(b, m)}`) } : null; }).filter(Boolean);
+  return doc.features.filter((x) => x.typ === "profilkante" && x.ziel === f.id && !x._aus && (x.ende === "S1" || x.ende === "S2")).map((x) => { const b = werkzeugAuf(bausteinFuer(x.wert), m); return b && String(b.folge ?? "").trim() ? { ende: x.ende, schenkel: +x.schenkel || 0, zeilen: folge(`1 ${bausteinFolge(b, m)}`), mitUmschlag: !!x.endzugabe } : null; }).filter(Boolean);
 }
 function profilErweiterungen(f, m) {
   return doc.features.filter((x) => x.typ === "profilkante" && x.ziel === f.id && !x._aus && x.ende !== "S1" && x.ende !== "S2").map((x) => { const b = werkzeugAuf(bausteinFuer(x.wert), m); return b && String(b.folge ?? "").trim() ? { ende: x.ende === "B" ? "B" : "A", zeilen: folge(`1 ${bausteinFolge(b, m)}`) } : null; }).filter(Boolean).concat(doc.features.filter((x) => x.typ === "naht" && !x._aus).flatMap((x) => ["a", "b"].filter((s) => x[s]?.ziel === f.id && (x[s].key === "A" || x[s].key === "B")).map((s) => { const fo = nahtFolgen(x, m)[s]; if (!fo) return null; const hat = !/^0 /.test(fo.folge), flach = /^0 ([\d.]+)$/.exec(fo.folge.trim()), kuerzen = Math.max(0, -(fo.versatz || 0) - (flach ? +flach[1] : 0)); return hat || kuerzen ? { ende: x[s].key, zeilen: hat ? folge(`1 ${fo.folge}`) : [], kuerzen } : null; }).filter(Boolean))); // Rücksetzung des nicht abgesetzten Blechs auch an Blechprofilen (kuerzen)
@@ -7610,7 +7610,7 @@ function endumschlaegeSetzen(f, spec) {
   if (!spec) return;
   const m = material(f.material), k = spec.achse ?? 1;
   const { start, ops } = profilErweitern(freiesProfil(f.start, f.zeilen, m), profilErweiterungen(f, m), m), res = berechne(start, ops, m.t, m.ri, m.k), r = gehrungAchse(res, k)?.rest ?? 1;
-  const mitHems = spec.mitUmschlaegen !== false && res.pfad.filter((e) => e.typ === "linie").length >= k + 3;   // die Umschläge des Profils selbst (Schenkel k und k+3) bekommen ebenfalls die Endzugabe: so entsteht an den Ecken eine Gehrung statt einer Ausklinkung
+  const mitHems = spec.mitUmschlaegen === true && res.pfad.filter((e) => e.typ === "linie").length >= k + 3;   // nur auf Wunsch: auch die Umschläge des Profils (Schenkel k und k+3) bekommen eine Endzugabe-Lasche (normalerweise nicht: die Endzugabe wird dort nur auf Gehrung geschnitten)
   for (const [ende, h] of [["S2", spec.anfang], ["S1", spec.ende]]) if (h > 0) for (const [nr, seite] of [...(mitHems ? [[k, (spec.hemA ?? -1) * r], [k + 3, (spec.hemB ?? 1) * r]] : []), [k + 1, r], [k + 2, -r]]) {
     const wk = { ...flanschStandard("umschlag"), laenge: h, seite, saum: "geschlossen" };
     einfuegen({ id: neueId(), typ: "profilkante", name: `Endumschlag ${h} mm · ${ende === "S2" ? "Anfang" : "Ende"} · Schenkel ${nr} (${nr === k + 1 ? "zur Dachseite" : nr === k + 2 ? "nach vorne" : "am Umschlag"})`, ziel: f.id, ende, wert: werkzeugNeu({ werkzeug: wk }, wk, m), schenkel: nr, endzugabe: true });

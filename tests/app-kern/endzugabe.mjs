@@ -17,8 +17,9 @@ const lauf = async (sp) => { await s.evaluate(() => { document.getElementById("s
   const tz = dx.split("\n").map((x) => x.trim()); const L = []; for (let i = 0; i < tz.length - 1; i++) if (tz[i] === "0" && tz[i + 1] === "LINE") { const d = {}; let j = i + 2; while (j < tz.length - 1 && tz[j] !== "0") { d[tz[j]] = tz[j + 1]; j += 2; } if (d["8"] === "ZUSCHNITT") L.push([+d["10"], +d["20"], +d["11"], +d["21"]]); }
   const ymin = Math.min(...L.flatMap((l) => [l[1], l[3]])), breite = Math.max(...L.flatMap((l) => [l[0], l[2]])), oben = L.filter((l) => Math.abs(l[1] - ymin) < 1e-6 && Math.abs(l[3] - ymin) < 1e-6), abdeckung = oben.reduce((a, l) => a + Math.abs(l[2] - l[0]), 0);
   return { st, n, g, abdeckung, breite }; };
-{ const r0 = await lauf({ achse: 1, anfang: 10, ende: 10, mitUmschlaegen: false }), r1 = await lauf({ achse: 1, anfang: 10, ende: 10 });
-  ok(r0.n === 4 && r1.n === 8, `Umschläge: nur Blechflächen ${r0.n}, mit den Umschlägen des Profils ${r1.n}`);
-  ok(/Exakt aus dem CAD-Kern: 1 Körper/.test(r1.st) && r1.g === "exact", `exakter, gültiger Körper (${r1.st.slice(0, 60)}), Genauigkeit «${r1.g}»`);
-  ok(r1.abdeckung > r1.breite - 1 && r0.abdeckung < r1.abdeckung - 20, `Abwicklung: Endzugabe über die ganze Breite (${r1.abdeckung.toFixed(1)} von ${r1.breite.toFixed(1)} mm; vorher ${r0.abdeckung.toFixed(1)} mm, an den Umschlägen ausgeklinkt)`); }
+{ const r0 = await lauf({ achse: 1, anfang: 10, ende: 10 }), r1 = await lauf({ achse: 1, anfang: 10, ende: 10, mitUmschlaegen: true });
+  ok(r0.n === 4, `Standard: nur die beiden Blechflächen bekommen Endumschläge (kein Umschlag am Umschlag): ${r0.n} Umschläge`);
+  ok(/Exakt aus dem CAD-Kern: 1 Körper/.test(r0.st) && r0.g === "exact", `exakter, gültiger Körper (${r0.st.slice(0, 60)}), Genauigkeit «${r0.g}»`);
+  ok(r0.abdeckung < r0.breite - 10, `Abwicklung: Endzugabe nur über die Blechflächen, an den Umschlägen auf Gehrung bzw. ausgeklinkt (${r0.abdeckung.toFixed(1)} von ${r0.breite.toFixed(1)} mm)`);
+  ok(r1.n === 8 && r1.abdeckung > r1.breite - 1, `Auf Wunsch (mitUmschlaegen) auch Laschen an den Umschlägen: ${r1.n} Umschläge, Abwicklung ${r1.abdeckung.toFixed(1)} mm breit`); }
 await s.close?.(); await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Endzugaben mit Gehrung (App): alle Prüfungen bestanden"); process.exit(fehler ? 1 : 0);
