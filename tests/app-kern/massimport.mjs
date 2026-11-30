@@ -82,18 +82,19 @@ ok(y[2][0] < -80 && y[2][1] < 5, "Dachseite links: Restschenkel liegt links der 
 const ek = await s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profilkante" && f.endzugabe));
 ok(ek.length === 8 && ek.filter((x) => x.ende === "S2" && x.ziel === ef[0].id).length === 4 && ek.filter((x) => x.ende === "S1" && x.ziel === ef[6].id).length === 4, "Endzugaben: je 4 Umschläge (beide Blechflächen und die Umschläge des Profils → Gehrung an den Ecken) am Anfang des ersten und am Ende des letzten Stücks");
 const e0 = ek.filter((x) => x.ziel === ef[0].id).sort((a, b) => a.schenkel - b.schenkel);
-ok(e0[0].schenkel === 2 && e0[1].schenkel === 3 && e0[0].wert.werkzeug.seite === -e0[1].wert.werkzeug.seite && e0[0].wert.werkzeug.laenge === 10, "Mass-A-Schenkel (2) und Restschenkel (3): Umschläge zu entgegengesetzten Seiten, 10 mm");
+ok(e0.map((x) => x.schenkel).join() === "1,2,3,4" && e0[1].wert.werkzeug.seite === -e0[2].wert.werkzeug.seite && e0[0].wert.werkzeug.seite === -e0[1].wert.werkzeug.seite && e0[3].wert.werkzeug.seite === -e0[2].wert.werkzeug.seite && e0.every((x) => x.wert.werkzeug.laenge === 10), "Mass-A-Schenkel (2) und Restschenkel (3): Umschläge zu entgegengesetzten Seiten, 10 mm; die Umschläge des Profils (1, 4) falten global wie ihre Nachbarfläche (Gehrung)");
 const st0 = await s.evaluate((id) => window.sdcadTest.stirn(id), ef[0].id), dxf0 = await s.evaluate((id) => window.sdcadTest.dxf(id), ef[0].id);
-ok(st0.length === 2 && st0.every((l) => l.ende === "S2" && l.laenge > 10 && l.laenge < 14) && !(await s.evaluate((id) => window.sdcadTest.stirnFehler(id), ef[0].id)), `Abwicklung: 2 Laschen (je ≈ ${st0[0]?.laenge?.toFixed(1)} mm Zuschnitt) ohne Fehler; zwischen den Laschen bleibt die Biegezone ausgeklinkt (${st0.map((l) => l.s0.toFixed(0) + "–" + l.s1.toFixed(0)).join(" | ")})`);
-ok(/Stirnflansch 2 Laschen/.test(dxf0) && (dxf0.match(/\nZUSCHNITT\n/g) || []).length > 8, "DXF: Zuschnitt-Umriss mit den Laschen und Ausklinkungen");
-ok(st0[0].s1 < st0[1].s0, "Laschen überlappen sich in der Abwicklung nicht (Ausschnitt an der Biegung B2)");
+st0.sort((a, c) => a.s0 - c.s0);
+ok(st0.length === 4 && st0.every((l) => l.ende === "S2" && l.laenge > 10 && l.laenge < 14) && !(await s.evaluate((id) => window.sdcadTest.stirnFehler(id), ef[0].id)), `Abwicklung: 4 Laschen (je ≈ ${st0[0]?.laenge?.toFixed(1)} mm Zuschnitt) ohne Fehler; benachbarte Laschen stossen in der Biegung mit Gehrung zusammen (${st0.map((l) => l.s0.toFixed(0) + "–" + l.s1.toFixed(0)).join(" | ")})`);
+ok(/Stirnflansch 4 Laschen/.test(dxf0) && (dxf0.match(/\nZUSCHNITT\n/g) || []).length > 8, "DXF: Zuschnitt-Umriss mit den Laschen und den Gehrungen");
+ok(st0.slice(1).every((l, i) => l.s0 >= st0[i].s1 - 0.01), "Laschen überlappen sich in der Abwicklung nicht (nur die Biegezone dazwischen)");
 // Stirnlaschen (Endumschläge) sind exakte Körper: Netz entfällt, Genauigkeit «exakt», Volumen enthält die Laschen
 await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
 ok(await s.evaluate((id) => window.sdcadTest.stirnNetze(id), ef[0].id) === 0 && await s.evaluate((id) => window.sdcadTest.stirnNetze(id), ef[6].id) === 0, "Endumschläge: keine Netz-Laschen mehr (alles im exakten Körper)");
 const gk = await Promise.all(ek.map((x) => s.evaluate((id) => window.sdcadTest.genau(id), x.id))), gp = await s.evaluate((id) => window.sdcadTest.genau(id), ef[0].id);
 ok(gk.every((g) => g?.klasse === "exact") && gp?.klasse === "exact", `Genauigkeit: Endumschläge «${gk[0]?.klasse}», Bauteil «${gp?.klasse}» (${gp?.grund})`);
 const vk = await s.evaluate(() => window.sdcadTest.koerper().map((x) => [String(x.fid), Math.abs(x.volumen)])), v0 = vk.find(([f]) => f === ef[0].id)?.[1], v1 = vk.find(([f]) => f === ef[1].id)?.[1];
-ok(v0 > v1 + 800 && v0 < v1 + 2200, `Volumen Stück 1 (mit Endumschlägen) ${v0?.toFixed(0)} mm³ gegenüber Stück 2 (ohne) ${v1?.toFixed(0)}: Laschen ≈ ${(v0 - v1)?.toFixed(0)} mm³ (erwartet ≈ 1400)`);
+ok(v0 > v1 + 800 && v0 < v1 + 2600, `Volumen Stück 1 (mit Endumschlägen) ${v0?.toFixed(0)} mm³ gegenüber Stück 2 (ohne) ${v1?.toFixed(0)}: Laschen ≈ ${(v0 - v1)?.toFixed(0)} mm³ (erwartet ≈ 1700)`);
 // Einlaufblech konisch aus derselben Liste
 await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="115"]').click(); await s.waitForTimeout(2000);
 const kf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 115);

@@ -7770,7 +7770,12 @@ async function stirnExaktAnfuegen(f, m, id, sk) {
   for (const t of teile) {
     let b = (await kern().ausfuehren(t.kommando)).id;
     for (const sc of t.schnitte) b = (await kern().ausfuehren({ op: "halbraum", ziel: b, ...sc })).id;
-    id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b })).id;
+    try { id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b })).id; }
+    catch (e) {   // Berührflächen von Lasche und Körper fallen zusammen (z. B. bei konischem Steckende): Lasche minimal in den Körper schieben und nochmals vereinigen
+      const sg = t.ende === "S1" ? -1 : 1, v = [0, 1, 2].map((i) => E.n[i] * -sg * 0.02);
+      const b2 = (await kern().ausfuehren({ op: "matrix", ziel: b, m: [1, 0, 0, v[0], 0, 1, 0, v[1], 0, 0, 1, v[2]] })).id;
+      id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b: b2 })).id;
+    }
   }
   if (f._stirn.some((l) => l.quetschListe?.length)) {   // gefaltetes Dreieck der Quetschfalte
     for (const fk of f._sqk || []) { const fb = await faltenKoerper(fk.desc, fk.M); if (fb) id = (await kern().ausfuehren({ op: "boolesch", art: "vereinigen", a: id, b: fb })).id; }
