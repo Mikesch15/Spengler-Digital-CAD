@@ -639,6 +639,11 @@ function stirnMeshes(f, ebeneRef, versatz, zw, farbe) {
       for (let i = 0; i < P.count; i++) { const z = P.getZ(i), v = vMitte(P.getX(i), P.getY(i)); if (Math.abs(z) < 1e-6) P.setZ(i, laschenStart(l, v)); else if (Math.abs(z - len) < 1e-6) P.setZ(i, len + laschenEnde(l, v)); }
       P.needsUpdate = true; geo.computeVertexNormals();
     }
+    if (l.mitreStart || l.mitreEnde) { // Gehrung 45° (Endzugabe am Umschlag des Profils): die Endflächen der Lasche stehen schräg – Kante z = max(0, −g/2 + Tiefe nach innen); Tiefe nach innen = −u (u > 0: über die Stirn hinaus)
+      const P = geo.attributes.position;
+      for (let i = 0; i < P.count; i++) { const z = P.getZ(i), win = Math.max(0, -P.getX(i)); if (l.mitreStart && Math.abs(z) < 1e-6) P.setZ(i, Math.max(0, -l.mitreStart.g / 2 + win)); else if (l.mitreEnde && Math.abs(z - len) < 1e-6) P.setZ(i, len - Math.max(0, -l.mitreEnde.g / 2 + win)); }
+      P.needsUpdate = true; geo.computeVertexNormals();
+    }
     if (l.quetschListe?.length) { // Quetschfalte: Lasche endet an der Ecklinie (Schnittebene durch die Ecke O, unabhängig von der Abkanthöhe)
       const mitteQ = [[0, 0]]; let ang = 0, u0 = 0, v0 = 0, p0 = 0;
       for (const b of [...l.biegungen].sort((a, c2) => a.pos - c2.pos).concat([{ pos: l.laenge, winkel: 0 }])) { const dd = b.pos - p0; u0 += dd * Math.cos(ang); v0 += dd * Math.sin(ang); mitteQ.push([u0, v0]); p0 = b.pos; ang += (b.winkel * Math.PI) / 180; }
@@ -706,6 +711,30 @@ function gehrungVor(f, versatz, zw) {
     for (const [ende, zz] of [["start", -rueck], ["ende", zw.tiefe - rueck]]) {
       if (!g[ende]) continue; const vz = gehrungVz(a, ende, !!g[ende].innen);
       for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i) - zz) < 1e-6) P.setZ(i, zz + zVerschiebung(a, vz, w, P.getX(i), P.getY(i), versatz));
+    }
+    P.needsUpdate = true; geo.computeVertexNormals();
+  };
+}
+// Gehrung 45° im Netz: das Ende des Umschlag-Schenkels weicht an der Stirn zurück, wo die Endzugabe gewinnt (Tiefe nach innen ≤ Abstand von der Faltachse, höchstens Lappenhöhe)
+function stirnMitreVor(f, versatz, zw) {
+  const ml = (f._stirn || []).filter((l) => (l.mitreStart?.nb || l.mitreEnde?.nb)); if (!ml.length) return null;
+  const rueck = rueckVersatz(zw.richtung, zw.tiefe), m = material(f.material), t = m.t;
+  const abstand = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-12, u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)); return Math.hypot(x - (a[0] + dx * u), y - (a[1] + dy * u)); };
+  return (geo) => {
+    const P = geo.attributes.position;
+    for (const l of ml) {
+      const len = Math.hypot(l.p2[0] - l.p1[0], l.p2[1] - l.p1[1]); if (len < 1e-6) continue;
+      const d = [(l.p2[0] - l.p1[0]) / len, (l.p2[1] - l.p1[1]) / len], zEnde = l.ende === "S1" ? -rueck : zw.tiefe - rueck, sgIn = l.ende === "S1" ? 1 : -1;
+      for (const [seite, mt] of [["start", l.mitreStart], ["ende", l.mitreEnde]]) {
+        if (!mt?.nb) continue;
+        const a = [mt.nb.p1[0] + versatz[0], mt.nb.p1[1] + versatz[1]], b = [mt.nb.p2[0] + versatz[0], mt.nb.p2[1] + versatz[1]];
+        for (let i = 0; i < P.count; i++) {
+          if (Math.abs(P.getZ(i) - zEnde) > 1e-6) continue;
+          const x = P.getX(i), y = P.getY(i); if (abstand(x, y, a, b) > t / 2 + 0.05) continue;
+          const sPos = (x - (l.p1[0] + versatz[0])) * d[0] + (y - (l.p1[1] + versatz[1])) * d[1], srel = seite === "start" ? sPos + mt.g / 2 : len + mt.g / 2 - sPos;
+          if (srel > 0) P.setZ(i, zEnde + sgIn * Math.min(srel, mt.tiefe));
+        }
+      }
     }
     P.needsUpdate = true; geo.computeVertexNormals();
   };
@@ -1495,7 +1524,7 @@ const freiVersatz = (res, frei) => { const p = ecklinie(res, frei.achse ?? 1); r
         const { start, ops } = profilErweitern(v.bau(f.params, m), profilErweiterungen(f, m), m);
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
-        if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
+        if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zweiseitig(f, "laenge", "laenge2").tiefe, zweiseitig(f, "laenge", "laenge2").richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zweiseitig(f, "laenge", "laenge2")), stirnMitreVor(f, vz, zweiseitig(f, "laenge", "laenge2")), gehrungVor(f, vz, zweiseitig(f, "laenge", "laenge2"))))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       } else if (f.typ === "flaeche") {
         f._bleche = null; f._teile = null; f._mitAbwicklung = false;
@@ -1650,7 +1679,7 @@ const freiVersatz = (res, frei) => { const p = ecklinie(res, frei.achse ?? 1); r
         f._res = berechne(start, ops, m.t, m.ri, m.k);
         f._kernLage = null; stirnBerechnen(f, m);
         if (!f.versteckt) { const vz = f.frei ? freiVersatz(f._res, f.frei) : daneben(f._res); f._kernLage = { ebene: E_(f.ebene), versatz: vz }; wendeBisAn(f, f.ebene, vz); const zw = zweiseitig(f, "laenge", "laenge2"); // Anzeige-Netz ohne Konizität (der exakte Kern bildet das konische Steckende)
-          modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zw.tiefe, zw.richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zw), gehrungVor(f, vz, zw)))); }
+          modell.add(koerper([konturForm(f._res, m.t, vz)], f.ebene, zw.tiefe, zw.richtung, darstellungVon(f, m), f.id, vorKette(stirnWandVor(f, vz, zw), stirnMitreVor(f, vz, zw), gehrungVor(f, vz, zw)))); }
         stirnAnhaengen(f, m, f.ebene, f._kernLage?.versatz ?? [0, 0]);
       }
     } catch (e) { f._fehler = e.message; }
