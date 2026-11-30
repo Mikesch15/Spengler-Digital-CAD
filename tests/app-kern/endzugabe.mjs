@@ -23,4 +23,11 @@ const lauf = async (sp) => { await s.evaluate(() => { document.getElementById("s
   ok(/Exakt aus dem CAD-Kern: 1 Körper/.test(r0.st) && r0.g === "exact", `exakter, gültiger Körper (${r0.st.slice(0, 60)}), Genauigkeit «${r0.g}»`);
   ok(r0.diag >= 4 && r0.diagOk, `Gehrung 45°: ${r0.diag} schräge Kanten im Zuschnitt (Endzugabe und Kerbe im Umschlag), alle unter 45°`);
   ok(r1.n === 8, `Auf Wunsch (mitUmschlaegen) auch Laschen an den Umschlägen: ${r1.n} Umschläge`); }
+{ // Älteres Modell (Endzugabe zeitweise auch an den Umschlag-Schenkeln 1 und 4 = «Umschlag am Umschlag»): diese Laschen entfallen beim Öffnen
+  const alt = JSON.parse(readFileSync("test/daten/app-endzugabe-alt.json", "utf8")), s3 = await b.newPage({ viewport: { width: 1280, height: 800 } }); s3.on("pageerror", (e) => console.log("PAGEERR", e.message));
+  await s3.addInitScript(([d, m]) => { localStorage.setItem("sdcad-doc-0.2", JSON.stringify(d)); localStorage.setItem("sdcad-einstellungen", JSON.stringify({ materialien: m, programm: { kern: "occt" } })); }, [alt, alt.materialien]);
+  await s3.goto("http://localhost:" + (process.env.PORT || 8777) + "/index.html?test"); await s3.waitForFunction(() => /Exakt aus dem CAD-Kern|CAD-Kern:/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s3.waitForTimeout(1500);
+  const sch = await s3.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profilkante" && f.endzugabe).map((f) => f.schenkel).sort().join(","));
+  ok(sch === "2,3", `Älteres Modell: Endumschläge an den Umschlag-Schenkeln entfallen beim Öffnen (übrig: Schenkel ${sch})`);
+  ok(await s3.evaluate(() => window.sdcadTest.stirnNetze("f8")) === 0, "Älteres Modell: Laschen exakt (kein Netz)"); await s3.close(); }
 await s.close?.(); await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Endzugaben mit Gehrung (App): alle Prüfungen bestanden"); process.exit(fehler ? 1 : 0);

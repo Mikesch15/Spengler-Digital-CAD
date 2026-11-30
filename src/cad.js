@@ -1349,8 +1349,16 @@ leinwand.addEventListener("pointercancel", griffEnde, true);
 // ------------------------------------------------------------ Neuaufbau (parametrisch, in Reihenfolge der Zeitleiste)
 let simulation = null; // Simulationsmodul (src/simulation.js), unten angelegt
 let nahtWinkelGeaendert = false, regenTiefe = 0;
+// Ältere Modelle: die Endzugabe wurde zeitweise auch an den Umschlägen des Profils (Schenkel k und k+3) als eigene Lasche gesetzt («Umschlag am Umschlag»). Diese Laschen entfallen; dort gilt die Gehrung 45° (nur auf Wunsch mitUmschlaegen)
+function endzugabeBereinigen() {
+  for (let i = doc.features.length - 1; i >= 0; i--) {
+    const x = doc.features[i]; if (x.typ !== "profilkante" || !x.endzugabe) continue;
+    const z = doc.features.find((q) => q.id === x.ziel), sp = z?.herkunft?.endumschlag; if (!sp || sp.mitUmschlaegen === true) continue;
+    const k = sp.achse ?? 1; if (+x.schenkel === k || +x.schenkel === k + 3) doc.features.splice(i, 1);
+  }
+}
 function regen() { // Nähte brauchen die Lage beider Bleche: ändert sich der Winkel zwischen den Blechen gegenüber der Rechnung der Bleche, wird einmal nachgerechnet
-  nahtWinkelGeaendert = false; regenEinmal();
+  endzugabeBereinigen(); nahtWinkelGeaendert = false; regenEinmal();
   if (nahtWinkelGeaendert && regenTiefe === 0) { regenTiefe = 1; try { nahtWinkelGeaendert = false; regenEinmal(); } finally { regenTiefe = 0; } }
 }
 // Frei platzierte Querschnittsebenen (f.ebeneFrei = {o,u,v}) als eigene Ebene «frei:<id>» (Massaufnahme-Import: Lage nach Grundriss)
