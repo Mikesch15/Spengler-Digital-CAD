@@ -80,7 +80,7 @@ ok(Math.abs(ef[1].ebeneFrei.o[0] - 4070) < 1e-6 && ef[0].steck?.seite === "ende"
 ok(y[2][0] < -80 && y[2][1] < 5, "Dachseite links: Restschenkel liegt links der Laufrichtung (−z)");
 // Endzugaben als Umschläge an beiden Blechflächen (Stirn S2 am ersten, S1 am letzten Stück)
 const ek = await s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profilkante" && f.endzugabe));
-ok(ek.length === 4 && ek.filter((x) => x.ende === "S2" && x.ziel === ef[0].id).length === 2 && ek.filter((x) => x.ende === "S1" && x.ziel === ef[6].id).length === 2, "Endzugaben: je 2 Umschläge (Mass-A-Schenkel und Restschenkel) am Anfang des ersten und am Ende des letzten Stücks");
+ok(ek.length === 8 && ek.filter((x) => x.ende === "S2" && x.ziel === ef[0].id).length === 4 && ek.filter((x) => x.ende === "S1" && x.ziel === ef[6].id).length === 4, "Endzugaben: je 4 Umschläge (beide Blechflächen und die Umschläge des Profils → Gehrung an den Ecken) am Anfang des ersten und am Ende des letzten Stücks");
 const e0 = ek.filter((x) => x.ziel === ef[0].id).sort((a, b) => a.schenkel - b.schenkel);
 ok(e0[0].schenkel === 2 && e0[1].schenkel === 3 && e0[0].wert.werkzeug.seite === -e0[1].wert.werkzeug.seite && e0[0].wert.werkzeug.laenge === 10, "Mass-A-Schenkel (2) und Restschenkel (3): Umschläge zu entgegengesetzten Seiten, 10 mm");
 const st0 = await s.evaluate((id) => window.sdcadTest.stirn(id), ef[0].id), dxf0 = await s.evaluate((id) => window.sdcadTest.dxf(id), ef[0].id);
@@ -101,7 +101,7 @@ ok(kf.length === 4 && kf.every((f) => f.herkunft.art === "einlaufblech_konisch" 
 // Konisch: Endumschläge am Anfang des ersten (breiter Querschnitt) und am Ende des letzten Stücks (anderer Querschnitt) – alles exakt
 await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
 const ke = await s.evaluate(() => window.sdcadTest.dok().features.filter((f) => f.typ === "profilkante" && f.endzugabe)), kk = ke.filter((x) => kf.some((f) => f.id === x.ziel));
-ok(kk.length === 4 && await s.evaluate((a) => a.every((id) => window.sdcadTest.stirnNetze(id) === 0), [kf[0].id, kf[3].id]) && (await Promise.all([kf[0].id, kf[3].id].map((id) => s.evaluate((i) => window.sdcadTest.genau(i), id)))).every((g) => g?.klasse === "exact"), "Konisch: 4 Endumschläge, am engen/anderen Ende des letzten Stücks ebenfalls exakt (kein Netz)");
+ok(kk.length === 8 && await s.evaluate((a) => a.every((id) => window.sdcadTest.stirnNetze(id) === 0), [kf[0].id, kf[3].id]) && (await Promise.all([kf[0].id, kf[3].id].map((id) => s.evaluate((i) => window.sdcadTest.genau(i), id)))).every((g) => g?.klasse === "exact"), "Konisch: 8 Endumschläge, am engen/anderen Ende des letzten Stücks ebenfalls exakt (kein Netz)");
 const stx = await s.textContent("#status"); ok(!/als Netz/.test(stx), "Statuszeile: nichts «als Netz» (" + stx.slice(0, 90) + ")");
 // Dialog: Gehrung Ende umschalten
 await s.evaluate((id) => window.sdcadTest.bearbeite(id), g4.id); await s.waitForSelector("#d_gehrEnde", { timeout: 4000 }).catch(() => {});
