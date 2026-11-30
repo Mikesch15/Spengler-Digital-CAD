@@ -4,7 +4,7 @@
 import { oeffneBefehlssuche } from "./befehlssuche.js";
 let api = null, sig = "", zu = "";
 const knopf = (sel) => document.querySelector(sel);
-const KOERPER = ["extrusion", "drehung", "sweep", "loft", "import", "kantenrund", "schale", "bewegen", "kmuster", "kspiegel", "teilen", "kanten3d"];
+const KOERPER = ["extrusion", "drehung", "sweep", "loft", "import", "kantenrund", "schale", "bewegen", "kmuster", "kspiegel", "teilen", "trennen", "kanten3d"];
 const BLECH = ["blech", "vorlage", "profil"];
 // Aktion: { sel: CSS-Selektor des Werkzeugknopfs } oder { fn: Funktion }; haupt = empfohlene Aktion
 const A = (label, tipp, sel, haupt = false) => ({ label, tipp, sel, haupt });

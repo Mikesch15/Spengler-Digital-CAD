@@ -1448,6 +1448,8 @@ const freiVersatz = (res, frei) => { const p = ecklinie(res, frei.achse ?? 1); r
         volumenKoerper(f, rippeGeometrie(f));
       } else if (f.typ === "teilen") {
         koerperTeilen(f, volumen, flachStand);
+      } else if (f.typ === "trennen") { // wirkt nur im exakten CAD-Kern (Boolesche Rechnung): hier nur die Eingaben prüfen
+        const z = finde(f.ziel), w = finde(f.werkzeug); if (!z || !w) throw new Error("Körper fehlt"); if (z === w) throw new Error("Zwei verschiedene Körper wählen");
       } else if (f.typ === "drehung") {
         const s = finde(f.skizze); if (!s) throw new Error("Skizze fehlt");
         const loops = schleifen(s); if (!loops.length) throw new Error("Skizze hat kein geschlossenes Profil");
@@ -1753,7 +1755,7 @@ const richtungSkalieren = () => [...richtung.children, ...(typeof messGruppe ===
 // Browser ein-/ausklappen (Kopfzeile antippen)
 document.querySelector(".browser .ptitel").addEventListener("click", () => document.querySelector(".browser").classList.toggle("zu"));
 // ------------------------------------------------------------ Browser und Zeitleiste
-const NAMEN = { loftflansch: "Lofted Flange", rip: "Rip (Auftrennen)", biegung: "Biegung an Linie", skalieren: "Skalieren", bohrung: "Bohrung", rohr: "Rohr", spirale: "Spirale", rippe: "Rippe", quetschfalte: "Quetschfalte", flanschende: "Flanschende", stirnquetsch: "Quetschfalte (Stirn)", naht: "Naht", profilkante: "Profilkante", eindeckung: "Eindeckung", lukarne: "Lukarne", dachelement: "Dachfenster/Kamin", dachbleche: "Dachbleche", dach: "Dach", gebaeude: "Gebäude", kante: "Kante", abwickeln: "Abwickeln", falten: "Falten", detail3d: "3D-Detail", rundblech: "Rund-/Kegelblech", kehle: "Kehle/Grat", kanten3d: "Kanten abrunden", bild: "Bild", import: "Import", kantenrund: "Abrunden/Fasen", schale: "Schale", kmuster: "Muster", kspiegel: "Spiegeln", teilen: "Teilen", bewegen: "Verschieben", sweep: "Sweep", loft: "Übergang", achse: "Achse", konpunkt: "Punkt", skizze: "Skizze", extrusion: "Extrusion", drehung: "Drehung", blech: "Blechprofil", vorlage: "Vorlage", profil: "Freies Profil", detail: "Spenglerdetail", flaeche: "Flächenblech" };
+const NAMEN = { loftflansch: "Lofted Flange", rip: "Rip (Auftrennen)", biegung: "Biegung an Linie", skalieren: "Skalieren", bohrung: "Bohrung", rohr: "Rohr", spirale: "Spirale", rippe: "Rippe", quetschfalte: "Quetschfalte", flanschende: "Flanschende", stirnquetsch: "Quetschfalte (Stirn)", naht: "Naht", profilkante: "Profilkante", eindeckung: "Eindeckung", lukarne: "Lukarne", dachelement: "Dachfenster/Kamin", dachbleche: "Dachbleche", dach: "Dach", gebaeude: "Gebäude", kante: "Kante", abwickeln: "Abwickeln", falten: "Falten", detail3d: "3D-Detail", rundblech: "Rund-/Kegelblech", kehle: "Kehle/Grat", kanten3d: "Kanten abrunden", bild: "Bild", import: "Import", kantenrund: "Abrunden/Fasen", schale: "Schale", kmuster: "Muster", kspiegel: "Spiegeln", teilen: "Teilen", trennen: "Durchdringung trennen", bewegen: "Verschieben", sweep: "Sweep", loft: "Übergang", achse: "Achse", konpunkt: "Punkt", skizze: "Skizze", extrusion: "Extrusion", drehung: "Drehung", blech: "Blechprofil", vorlage: "Vorlage", profil: "Freies Profil", detail: "Spenglerdetail", flaeche: "Flächenblech" };
 const AUGE = (zu) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${zu ? '<path d="M4 4l16 16"/>' : ""}</svg>`;
 // Hinweisblase für Kennzeichen im Browser («≈» = Näherung/teilweise exakt): erscheint beim Darüberfahren (Maus, Stift-Schweben) und beim Antippen
 {
@@ -1801,7 +1803,7 @@ const ZEIT_ICON = {
   skizze: '<path d="M4 17l4-7 3 4 4-6"/><circle cx="4" cy="17" r="1.3"/><circle cx="15" cy="8" r="1.3"/>', extrusion: '<path d="M4 15l8 4 8-4-8-4z"/><path d="M12 11V3M9 6l3-3 3 3"/>', drehung: '<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M12 7h5c1.4 3.5 1.4 6.5 0 10h-5z"/>', sweep: '<path d="M5 18c0-7 5-10 14-12" stroke-dasharray="2 2.5"/><rect x="3" y="16" width="5" height="5" rx=".8"/>', loft: '<rect x="3" y="16" width="18" height="4" rx="1"/><ellipse cx="12" cy="6" rx="5" ry="2.5"/><path d="M3 17L7 7M21 17l-4-10"/>',
   blech: '<path d="M3 17h5l5-9h8"/>', vorlage: '<path d="M3 17h5l5-9h8"/>', profil: '<path d="M3 17h5l5-9h8"/>', flaeche: '<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/>', kante: '<path d="M4 18h10a4 4 0 0 0 0-8H8"/>', profilkante: '<path d="M4 18h10a4 4 0 0 0 0-8H8"/>', naht: '<path d="M3 15h8l2 3h8M3 9h8l2-3h8"/>', stirnquetsch: '<path d="M4 18h12V6"/><path d="M16 18L8 10" stroke-dasharray="2 2"/>', flanschende: '<path d="M4 18h10l4-9"/><path d="M14 18l4-9" stroke-dasharray="2 2"/>', quetschfalte: '<path d="M4 20V8l8 4 8-4v12z"/><path d="M12 12v8"/>',
   dach: '<path d="M3 12l9-8 9 8"/><path d="M6 11v8h12v-8"/>', gebaeude: '<path d="M5 20V9l7-5 7 5v11z"/>', dachbleche: '<path d="M3 12l9-8 9 8"/><path d="M7 12l5-4 5 4"/>', eindeckung: '<path d="M3 12l9-8 9 8"/><path d="M6 14h12M8 17h8"/>', dachelement: '<path d="M3 12l9-8 9 8"/><rect x="9" y="11" width="6" height="5"/>', lukarne: '<path d="M3 12l9-8 9 8"/><path d="M9 20v-6l3-3 3 3v6z"/>',
-  ebene: '<path d="M3 16l5-8h13l-5 8z"/>', achse: '<path d="M4 20L20 4" stroke-dasharray="3 2"/>', konpunkt: '<circle cx="12" cy="12" r="2.5"/>', kmuster: '<rect x="3" y="3" width="6" height="6"/><rect x="14" y="3" width="6" height="6"/><rect x="3" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/>', schale: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M8 10l4-2 4 2v4l-4 2-4-2z"/>', kantenrund: '<path d="M4 20V8a4 4 0 0 1 4-4h12"/>', kanten3d: '<path d="M4 20V8a4 4 0 0 1 4-4h12"/>', teilen: '<path d="M4 12h16" stroke-dasharray="3 2"/><rect x="5" y="4" width="14" height="16" rx="1"/>', abwickeln: '<path d="M4 6h16v12H4z"/><path d="M9 6v12M15 6v12" stroke-dasharray="2 2"/>', falten: '<path d="M4 6l6 3v9l-6-3zM10 9l6-3 4 2v9l-4-2-6 3"/>', rundblech: '<ellipse cx="12" cy="8" rx="6" ry="3"/><path d="M6 8l-2 10h16L18 8"/>', bild: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.5"/><path d="M4 18l5-5 4 3 3-3 4 4"/>', import: '<path d="M12 3v12M8 11l4 4 4-4M5 20h14"/>'
+  ebene: '<path d="M3 16l5-8h13l-5 8z"/>', achse: '<path d="M4 20L20 4" stroke-dasharray="3 2"/>', konpunkt: '<circle cx="12" cy="12" r="2.5"/>', kmuster: '<rect x="3" y="3" width="6" height="6"/><rect x="14" y="3" width="6" height="6"/><rect x="3" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/>', schale: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M8 10l4-2 4 2v4l-4 2-4-2z"/>', kantenrund: '<path d="M4 20V8a4 4 0 0 1 4-4h12"/>', kanten3d: '<path d="M4 20V8a4 4 0 0 1 4-4h12"/>', teilen: '<path d="M4 12h16" stroke-dasharray="3 2"/><rect x="5" y="4" width="14" height="16" rx="1"/>', trennen: '<rect x="3" y="8" width="11" height="11"/><path d="M10 4h11v11h-7" stroke-dasharray="2 2"/>', abwickeln: '<path d="M4 6h16v12H4z"/><path d="M9 6v12M15 6v12" stroke-dasharray="2 2"/>', falten: '<path d="M4 6l6 3v9l-6-3zM10 9l6-3 4 2v9l-4-2-6 3"/>', rundblech: '<ellipse cx="12" cy="8" rx="6" ry="3"/><path d="M6 8l-2 10h16L18 8"/>', bild: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="1.5"/><path d="M4 18l5-5 4 3 3-3 4 4"/>', import: '<path d="M12 3v12M8 11l4 4 4-4M5 20h14"/>'
 };
 const zeitIcon = (typ) => `<svg class="zi" viewBox="0 0 24 24" aria-hidden="true">${ZEIT_ICON[typ] || '<rect x="5" y="5" width="14" height="14" rx="2"/>'}</svg>`;
 // Ohne zugeordnetes Projekt arbeitet man normal weiter; einmal je Sitzung kommt nach dem ersten Schritt ein Hinweis mit Knopf «Projekt wählen»
@@ -4681,7 +4683,7 @@ function koerperTransform(f, volumen) {
 }
 const koerperOpt = (f) => vorher(f).filter((x) => ["extrusion", "drehung", "sweep", "loft", "blech", "vorlage", "profil", "flaeche"].includes(x.typ) && (x.vorgang || "neu") === "neu").map((x) => [x.id, x.name]);
 const KOERPER_WZ = {
-  kantenrund: "Abrunden / Fasen", schale: "Schale", kmuster: "Muster (Körper)", kspiegel: "Spiegeln (Körper)", teilen: "Körper teilen", bewegen: "Verschieben / Kopieren",
+  kantenrund: "Abrunden / Fasen", schale: "Schale", kmuster: "Muster (Körper)", kspiegel: "Spiegeln (Körper)", teilen: "Körper teilen", trennen: "Durchdringung trennen", bewegen: "Verschieben / Kopieren",
 };
 function biegungDialog(f) {
   const istNeu = !f, fl = doc.features.filter((x) => x.typ === "flaeche"), sk = doc.features.filter((x) => x.typ === "skizze" && x.elemente.some((e) => e.art === "linie" && e.pts?.length >= 2));
@@ -4744,8 +4746,8 @@ function koerperDialog(typ, f) {
   const ziel = finde(auswahl)?.id && opt.some(([id]) => id === auswahl) ? auswahl : opt.at(-1)[0];
   f ||= { id: neueId(), typ, name: KOERPER_WZ[typ] + " " + (doc.features.filter((x) => x.typ === typ).length + 1), ziel,
     ...({ kantenrund: { art: "rund", mass: 5, kanten: "alle" }, schale: { dicke: 2, offen: "oben" }, kmuster: { art: "rechteck", richtung1: "A:X", anzahl: 3, abstand: 200, richtung2: "A:Z", anzahl2: 1, abstand2: 200, achse: "A:Y", winkel: 360 },
-      kspiegel: { ebene: "YZ" }, teilen: { ebene: "YZ", behalten: "beide" }, bewegen: { dx: 0, dy: 0, dz: 0, achse: "A:Y", winkel: 0, kopie: false } })[typ] };
-  const felder = (f) => [{ id: "name", label: "Name", text: true, wert: f.name }, { id: "ziel", label: "Körper", ...(["schale", "kantenrund", "bewegen"].includes(typ) ? { wahl: "koerper" } : {}), optionen: opt, wert: f.ziel }, ...({
+      kspiegel: { ebene: "YZ" }, teilen: { ebene: "YZ", behalten: "beide" }, trennen: { werkzeug: (opt.find(([id]) => id !== ziel) || opt[0])[0], reste: true }, bewegen: { dx: 0, dy: 0, dz: 0, achse: "A:Y", winkel: 0, kopie: false } })[typ] };
+  const felder = (f) => [{ id: "name", label: "Name", text: true, wert: f.name }, { id: "ziel", label: "Körper", ...(["schale", "kantenrund", "bewegen", "trennen"].includes(typ) ? { wahl: "koerper" } : {}), ...(typ === "trennen" ? { label: "Durchdringender Körper (wird gekürzt)" } : {}), optionen: opt, wert: f.ziel }, ...({
     kantenrund: () => [{ id: "art", label: "Art", optionen: [["rund", "Abrunden (Radius)"], ["fase", "Fasen (Abstand)"]], wert: f.art }, { id: "mass", label: f.art === "fase" ? "Fase" : "Radius", einheit: "mm", wert: f.mass },
       { id: "kanten", label: "Kanten", optionen: [["alle", "Alle Kanten"], ["senkrecht", "Kanten in Extrusionsrichtung"], ["quer", "Kanten oben und unten"]], wert: f.kanten }],
     schale: () => [{ id: "dicke", label: "Wanddicke", einheit: "mm", wert: f.dicke }, { id: "offen", label: "Offene Seite", optionen: [["oben", "Oben (Ende der Extrusion)"], ["unten", "Unten (Skizzenebene)"], ["beide", "Oben und unten"], ["keine", "Keine (geschlossen hohl)"]], wert: f.offen }],
@@ -4755,6 +4757,8 @@ function koerperDialog(typ, f) {
         : [{ id: "richtung1", label: "Richtung 1", wahl: "kante", optionen: mitWert(kantenListe(f), f.richtung1), wert: f.richtung1 }, { id: "anzahl", label: "Anzahl 1", wert: f.anzahl }, { id: "abstand", label: "Abstand 1", einheit: "mm", wert: f.abstand },
           { id: "richtung2", label: "Richtung 2", wahl: "kante", optionen: mitWert(kantenListe(f), f.richtung2), wert: f.richtung2 }, { id: "anzahl2", label: "Anzahl 2", wert: f.anzahl2 }, { id: "abstand2", label: "Abstand 2", einheit: "mm", wert: f.abstand2 }])],
     kspiegel: () => [{ id: "ebene", label: "Spiegelebene", wahl: "ebene", optionen: ebenenOpt(f, f.ebene), wert: f.ebene }],
+    trennen: () => [{ id: "werkzeug", label: "Durchdrungener Körper (bleibt unverändert)", wahl: "koerper", optionen: opt, wert: f.werkzeug },
+      { id: "reste", label: "Lose Reststücke", optionen: [["1", "Entfernen (Teile hinter dem durchdrungenen Körper)"], ["", "Behalten"]], wert: f.reste === false ? "" : "1" }],
     teilen: () => [{ id: "ebene", label: "Teilen mit Ebene", wahl: "ebene", optionen: ebenenOpt(f, f.ebene), wert: f.ebene },
       { id: "behalten", label: "Behalten", optionen: [["beide", "Beide Teile"], ["oben", "Nur Seite der Ebenen-Normale"], ["unten", "Nur Gegenseite"]], wert: f.behalten || "beide" }],
     bewegen: () => [{ id: "dx", label: "Verschieben X", einheit: "mm", wert: f.dx }, { id: "dy", label: "Verschieben Y", einheit: "mm", wert: f.dy }, { id: "dz", label: "Verschieben Z", einheit: "mm", wert: f.dz },
@@ -4764,8 +4768,9 @@ function koerperDialog(typ, f) {
   const hinweise = { kantenrund: "Rundet bzw. fast die Kanten einer Extrusion – in Extrusionsrichtung (Ecken der Skizze) und/oder oben/unten.", schale: "Höhlt eine Extrusion aus: Wanddicke nach innen, eine Seite bleibt offen (z. B. Kasten, Rinne).",
     kmuster: "Kopiert Körper oder Blechteile in einer oder zwei Richtungen bzw. um eine Achse. Gemusterte Blechteile zählen mehrfach in der Stückliste.", kspiegel: "Spiegelt einen Körper oder ein Blechteil an einer Ebene (Kopie).",
     teilen: "Schneidet einen Körper oder ein Blechteil an einer Ebene (Konstruktionsebene, Grundebene oder ebene Körperfläche anklicken) in zwei Teile. Zwei Teile bleiben getrennt, einzeln gewählt und ein-/ausblendbar. Hinweis: bei Blechteilen wird das 3D-Modell geteilt; die Abwicklung bleibt die des ganzen Blechs – ein Blech in der Fläche trennt man besser mit einer Linie in der Skizze.",
+    trennen: "Schneidet vom ersten Körper genau den Teil ab, der im zweiten Körper steckt (z. B. ein Falz, der durch einen Flansch ragt). Der zweite Körper bleibt unverändert. Wirkt mit dem exakten CAD-Kern; Kollision (Analyse) zeigt, wo sich Teile durchdringen.",
     bewegen: "Verschiebt und dreht einen Körper – oder legt eine Kopie an." };
-  featureDialog(f, istNeu, felder, (f, w) => Object.assign(f, w, { name: w.name?.trim() || f.name, ...(typ === "bewegen" ? { kopie: !!w.kopie } : {}) }), KOERPER_WZ[typ], hinweise[typ],
+  featureDialog(f, istNeu, felder, (f, w) => Object.assign(f, w, { name: w.name?.trim() || f.name, ...(typ === "bewegen" ? { kopie: !!w.kopie } : {}), ...(typ === "trennen" ? { reste: w.reste !== "" } : {}) }), KOERPER_WZ[typ], hinweise[typ],
     { wahlNr: -1 });
   if (typ === "kmuster" || typ === "kantenrund") { // Felder hängen von «Art» ab
     const d = dlg, alt = d.aendern;
@@ -5354,7 +5359,7 @@ $("wKollision").onclick = () => {
   status("Prüfe Kollisionen …");
   setTimeout(() => {
     const r = pruefeKollision();
-    status(r.liste.length ? `⚠ ${r.liste.length} Kollision${r.liste.length === 1 ? "" : "en"} (rot): ` + r.liste.map((t) => `${t.paar} ${t.volumen > 1000 ? (t.volumen / 1000).toFixed(1) + " cm³" : t.volumen.toFixed(0) + " mm³"}`).join(" · ") + " – nochmals klicken blendet aus."
+    status(r.liste.length ? `⚠ ${r.liste.length} Kollision${r.liste.length === 1 ? "" : "en"} (rot): ` + r.liste.map((t) => `${t.paar} ${t.volumen > 1000 ? (t.volumen / 1000).toFixed(1) + " cm³" : t.volumen.toFixed(0) + " mm³"}`).join(" · ") + " – nochmals klicken blendet aus. «Durchdringung trennen» (Ändern) schneidet den durchdringenden Teil ab."
       : `Keine Kollisionen (${r.paare} Körperpaare nahe beieinander geprüft).`);
   }, 30);
 };
@@ -7437,6 +7442,7 @@ const SAMMEL = [
   ["Biegen / Trennen", "Biegung an Linie, Rip", ["#wBiegung", "#wRip"]],
   ["Abrunden", "Kanten abrunden / fasen, Extrusion ringsum abrunden", ['[data-kwz="kanten3d"]', '[data-kwz="kantenrund"]']],
   ["Muster / Spiegeln", "Muster und Spiegeln", ['[data-kwz="kmuster"]', '[data-kwz="kspiegel"]']],
+  ["Durchdringung trennen", "Durchdringenden Körper am durchdrungenen abschneiden", ['[data-kwz="trennen"]']],
   ["Analyse", "Kollision und Schnittanalyse", ["#wKollision", "#wSchnitt"]],
   ["Export", "STEP, STEP exakt, STL", ['[data-aus="step"]', "#wStepExakt", '[data-aus="stl"]']],
   ["Import", "STEP/STL und Bild/PDF-Plan einlesen", ['[data-aus="import"]', '[data-aus="bild"]']],
@@ -8292,7 +8298,7 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
       } catch (e) { nicht.set(wirt, `Quetschfalte: ${e.message}`); }
     }
     // Bearbeitungsschritte (Bohrung, Ausschnitt, Abrunden, Schale, Teilen, Muster …) sind Teil des exakten Körpers ihres Ziels, solange dieser exakt ist
-    const opExakt = new Set(), OPS = new Set(["bohrung", "kantenrund", "kanten3d", "schale", "teilen", "kmuster", "kspiegel", "bewegen"]);
+    const opExakt = new Set(), OPS = new Set(["bohrung", "kantenrund", "kanten3d", "schale", "teilen", "kmuster", "kspiegel", "bewegen", "skalieren", "biegung", "rip", "trennen"]);
     for (const f of doc.features) {
       if (f._aus || f._fehler || f.versteckt || !(OPS.has(f.typ) || (["extrusion", "drehung", "rohr", "rippe", "spirale"].includes(f.typ) && f.vorgang && f.vorgang !== "neu"))) continue;
       const ziel = f.ziel, qs = ziel && ziel !== "alle" ? quellenVon(ziel) : [...koerper.keys()].map((k) => ({ k }));
@@ -8303,6 +8309,24 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
     for (const x0 of doc.features) {
       const d = x0.typ === "naht" && (x0.art === "ecke" || x0.art === "schweiss") && !x0._aus && !x0.versteckt ? x0._eck : null; if (!d) continue;
       try { koerper.set(x0.id, (await x({ op: "extrusion", profil: d.profil, ebene: d.ebene, hoehe: d.L })).id); } catch (e) { nicht.set(x0.id, `Ecknaht: ${e.message}`); }
+    }
+    // Durchdringung trennen (Werkzeug): der durchdringende Körper wird um den Teil gekürzt, der im durchdrungenen Körper steckt (vor dem automatischen Durchdringungsschutz)
+    for (const x0 of doc.features) {
+      if (x0.typ !== "trennen" || x0._aus) continue; x0._trennInfo = null;
+      const zs = quellenVon(x0.ziel), ws = quellenVon(x0.werkzeug);
+      if (!zs.length || !ws.length) { x0._trennInfo = "Körper nicht exakt vorhanden (Netz oder ausgeblendet)"; continue; }
+      let entfernt = 0;
+      try {
+        for (const z of zs) for (const w of ws) {
+          if (z.m === w.m && z.k === w.k) continue; if (nicht.has(z.k) || nicht.has(w.k) || nicht.has(String(z.k).split(":")[0]) || nicht.has(String(w.k).split(":")[0])) continue;
+          let v = 0; try { const sc = await x({ op: "boolesch", art: "schneiden", a: z.m.get(z.k), b: w.m.get(w.k) }); v = (await K.ausfuehren({ op: "eigenschaften", ziel: sc.id })).volumen; } catch { continue; }   // leere Schnittmenge = keine Durchdringung
+          if (!(v > 0.001)) continue;
+          let neu = (await x({ op: "boolesch", art: "abziehen", a: z.m.get(z.k), b: w.m.get(w.k) })).id;
+          if (x0.reste !== false) neu = (await x({ op: "hauptkoerper", anteil: 0.05, ziel: neu })).id;
+          z.m.set(z.k, neu); entfernt += v;
+        }
+        x0._trennInfo = entfernt > 0 ? `${entfernt.toLocaleString("de-CH", { maximumFractionDigits: 1 })} mm³ abgeschnitten` : "keine Überschneidung gefunden";
+      } catch (e) { x0._trennInfo = `Trennen fehlgeschlagen: ${e.message}`; nicht.set(x0.ziel, `${x0.name}: ${e.message}`); }
     }
     // Durchdringungsschutz: Blechteile dürfen sich nie durchdringen – das später angelegte Blechteil wird um den Überschnitt zurückgeschnitten
     let zurueck = 0;
@@ -8361,7 +8385,8 @@ async function exaktesModell({ step = false } = {}) { // step: exakte Körper al
     if (register === "eigenschaften") zeigeWerkstatt();
     zeigeKanten?.();
     const rest = [...nicht].map(([fid, g]) => `${hauptVon(fid)?.name ?? fid}${fid.includes(":") ? " " + (+fid.split(":")[1] + 1) : ""} (${g})`);
-    status(`Exakt aus dem CAD-Kern: ${n} Körper${zurueck ? ` · ${zurueck} Überschneidung${zurueck > 1 ? "en" : ""} zurückgeschnitten` : ""}${rest.length ? ` · als Netz: ${rest.join(", ")}` : ""}`);
+    const trennText = doc.features.filter((x0) => x0.typ === "trennen" && x0._trennInfo && !x0._aus).map((x0) => `${x0.name}: ${x0._trennInfo}`);
+    status(`Exakt aus dem CAD-Kern: ${n} Körper${trennText.length ? " · " + trennText.join(" · ") : ""}${zurueck ? ` · ${zurueck} Überschneidung${zurueck > 1 ? "en" : ""} zurückgeschnitten` : ""}${rest.length ? ` · als Netz: ${rest.join(", ")}` : ""}`);
   } finally { exaktBeschaeftigt--; const frei = ids.filter((i) => !uebernommen.has(i)); if (frei.length) K.ausfuehren({ op: "freigeben", ziele: frei }).catch(() => {}); }
 }
 

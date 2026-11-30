@@ -22,7 +22,7 @@ const NUR_NETZ = {
 export function abhaengigkeiten(f) {
   const ids = new Set();
   const nimm = (v) => { if (typeof v === "string" && v) ids.add(v.split(":")[0]); };
-  for (const k of ["ziel", "skizze", "profil1", "profil2", "gebaeude", "quelle", "dachQuelle", "pfad", "fuehrung"]) nimm(f[k]);
+  for (const k of ["ziel", "skizze", "profil1", "profil2", "gebaeude", "quelle", "dachQuelle", "pfad", "fuehrung", "werkzeug"]) nimm(f[k]);
   if (f.a?.ziel) nimm(f.a.ziel);
   if (f.b?.ziel) nimm(f.b.ziel);
   if (Array.isArray(f.ziele)) f.ziele.forEach(nimm);
