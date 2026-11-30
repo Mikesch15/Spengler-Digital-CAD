@@ -17,11 +17,11 @@ const lauf = async (sp) => { await s.evaluate(() => { document.getElementById("s
   const tz = dx.split("\n").map((x) => x.trim()); const L = []; for (let i = 0; i < tz.length - 1; i++) if (tz[i] === "0" && tz[i + 1] === "LINE") { const d = {}; let j = i + 2; while (j < tz.length - 1 && tz[j] !== "0") { d[tz[j]] = tz[j + 1]; j += 2; } if (d["8"] === "ZUSCHNITT") L.push([+d["10"], +d["20"], +d["11"], +d["21"]]); }
   const ymin = Math.min(...L.flatMap((l) => [l[1], l[3]])), breite = Math.max(...L.flatMap((l) => [l[0], l[2]])), oben = L.filter((l) => Math.abs(l[1] - ymin) < 1e-6 && Math.abs(l[3] - ymin) < 1e-6), abdeckung = oben.reduce((a, l) => a + Math.abs(l[2] - l[0]), 0);
   const diag = L.filter((l) => Math.abs(l[0] - l[2]) > 0.5 && Math.abs(l[1] - l[3]) > 0.5);
-  return { st, n, g, abdeckung, breite, diag: diag.length, diagOk: diag.every((l) => Math.abs(Math.abs(l[0] - l[2]) - Math.abs(l[1] - l[3])) < 0.05) }; };
+  return { st, n, g, abdeckung, breite, diag: diag.length, diagOk: diag.every((l) => { const w = Math.atan2(Math.abs(l[1] - l[3]), Math.abs(l[0] - l[2])) * 180 / Math.PI; return w > 30 && w < 50; }) }; };
 { const r0 = await lauf({ achse: 1, anfang: 10, ende: 10 }), r1 = await lauf({ achse: 1, anfang: 10, ende: 10, mitUmschlaegen: true });
   ok(r0.n === 4, `Standard: nur die beiden Blechflächen bekommen Endumschläge (kein Umschlag am Umschlag): ${r0.n} Umschläge`);
   ok(/Exakt aus dem CAD-Kern: 1 Körper/.test(r0.st) && r0.g === "exact", `exakter, gültiger Körper (${r0.st.slice(0, 60)}), Genauigkeit «${r0.g}»`);
-  ok(r0.diag >= 4 && r0.diagOk, `Gehrung 45°: ${r0.diag} schräge Kanten im Zuschnitt (Endzugabe und Kerbe im Umschlag), alle unter 45°`);
+  ok(r0.diag >= 4 && r0.diagOk, `Gehrung: ${r0.diag} schräge Kanten im Zuschnitt (Endzugabe und Kerbe im Umschlag), gerade von Ecke zu Ecke (30°–50°)`);
   ok(r1.n === 8, `Auf Wunsch (mitUmschlaegen) auch Laschen an den Umschlägen: ${r1.n} Umschläge`); }
 { // Älteres Modell (Endzugabe zeitweise auch an den Umschlag-Schenkeln 1 und 4 = «Umschlag am Umschlag»): diese Laschen entfallen beim Öffnen
   const alt = JSON.parse(readFileSync("test/daten/app-endzugabe-alt.json", "utf8")), s3 = await b.newPage({ viewport: { width: 1280, height: 800 } }); s3.on("pageerror", (e) => console.log("PAGEERR", e.message));

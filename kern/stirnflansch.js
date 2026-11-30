@@ -67,7 +67,8 @@ export function stirnLaschen(res, extras, m) {
     // Endzugabe am Umschlag des Profils (180°-Biegung): Gehrung 45° wie ein Bilderrahmen – die Endzugabe endet schräg, der Umschlag des Profils wird am Ende schräg angeschnitten (keine zweite Lasche)
     const umschlag = (bg) => l.mitUmschlag && bg && Math.abs(bg.winkel) >= 170;
     const mStart = umschlag(l.b.vor) && !hat(l.schenkel - 1), mEnde = umschlag(l.b.nach) && !hat(l.schenkel + 1);
-    l.mitreStart = mStart ? { g: l.b.vor.g || 0, nb: bereichNr(l.schenkel - 1), tiefe: l.hNenn || 10 } : null; l.mitreEnde = mEnde ? { g: l.b.nach.g || 0, nb: bereichNr(l.schenkel + 1), tiefe: l.hNenn || 10 } : null;
+    const mitre = (bg, nb) => { const g = bg.g || 0; return { g, nb, tiefe: l.hNenn || 10, W: g / 2 + (nb?.laenge || 12) }; };   // W = Abstand von der Faltachse des Umschlags bis zu dessen freier Kante
+    l.mitreStart = mStart ? mitre(l.b.vor, bereichNr(l.schenkel - 1)) : null; l.mitreEnde = mEnde ? mitre(l.b.nach, bereichNr(l.schenkel + 1)) : null;
     l.gehrungStart = !mStart && l.b.vor && hat(l.schenkel - 1) ? l.b.vor : null; l.gehrungEnde = !mEnde && l.b.nach && hat(l.schenkel + 1) ? l.b.nach : null; l.vor = l.b.vor; l.nach = l.b.nach; delete l.b;
   }
   return { laschen, fehler };
@@ -80,15 +81,16 @@ const gleichP = (a, b) => hyp(a[0] - b[0], a[1] - b[1]) < 1e-9;
 function quetschFolge(q) { const f = q.flach, z = f.z; return [f.P2, ...(gleichP(f.P2s, f.P2) ? [] : [f.P2s]), f.C, ...(gleichP(f.P1s, f.P1) ? [] : [f.P1s]), f.P1]; }
 const qSeite = (l, seite) => (l.quetschListe || []).find((q) => q.seite === seite);
 // Gehrung 45° (Endzugabe am Umschlag des Profils): linke/rechte Kante der Lasche bei der abgewickelten Stelle p (0 = Stirnkante) und Eckpunkte der Kerbe im Umschlag-Schenkel
-const mitreLinks = (l, p) => (l.mitreStart ? Math.max(l.s0, l.s0 - l.mitreStart.g / 2 + p) : null);
-const mitreRechts = (l, p) => (l.mitreEnde ? Math.min(l.s1, l.s1 + l.mitreEnde.g / 2 - p) : null);
+// Die Gehrungslinie läuft gerade von der Aussenecke (Faltachse am Stirnrand) zur Innenecke (freie Kante des Umschlags / freie Kante der Endzugabe): ohne Absatz
+const mitreLinks = (l, p) => (l.mitreStart ? Math.max(l.s0, l.s0 - l.mitreStart.g / 2 + Math.min(p, l.laenge) * (l.mitreStart.W / l.laenge)) : null);
+const mitreRechts = (l, p) => (l.mitreEnde ? Math.min(l.s1, l.s1 + l.mitreEnde.g / 2 - Math.min(p, l.laenge) * (l.mitreEnde.W / l.laenge)) : null);
 export function abwicklungUmriss(W, H, laschen) {
   const hat = (ende, seite) => laschen.some((l) => l.ende === ende && qSeite(l, seite));
   const kante = (l, P) => { const ps = new Set(P.map((q) => q[0])); const extra = []; if (l.mitreStart && l.mitreStart.g / 2 > 0 && l.mitreStart.g / 2 < l.laenge) extra.push(l.mitreStart.g / 2); if (l.mitreEnde && l.mitreEnde.g / 2 > 0 && l.mitreEnde.g / 2 < l.laenge) extra.push(l.mitreEnde.g / 2); for (const e of extra) if (!ps.has(e)) P.push([e, laschenHoehe(l, e)]); P.sort((a, c) => a[0] - c[0]); return P; };
   // Kerben im Umschlag-Schenkel (Ecke der Abwicklung): Diagonale von der Ecke (Faltachse am Stirnrand) unter 45° nach innen bis zur Tiefe N
   const yIn = (ende, d) => (ende === "S1" ? d : H - d);
-  const kerbeLinks = (ende, l) => { const sa = l.s0 - l.mitreStart.g / 2, N = l.mitreStart.tiefe, t = Math.min(N, sa), pts = []; if (sa - t > 1e-9) pts.push([0, yIn(ende, N)], [sa - t, yIn(ende, N)]); else pts.push([0, yIn(ende, sa)]); pts.push([sa, yIn(ende, 0)]); return pts; };
-  const kerbeRechts = (ende, l) => { const sa = l.s1 + l.mitreEnde.g / 2, N = l.mitreEnde.tiefe, t = Math.min(N, W - sa), pts = [[sa, yIn(ende, 0)]]; if (sa + t < W - 1e-9) pts.push([sa + t, yIn(ende, N)], [W, yIn(ende, N)]); else pts.push([W, yIn(ende, t)]); return pts; };
+  const kerbeLinks = (ende, l) => { const sa = l.s0 - l.mitreStart.g / 2, N = l.laenge; return [[Math.max(0, sa - l.mitreStart.W), yIn(ende, N)], [sa, yIn(ende, 0)]]; };
+  const kerbeRechts = (ende, l) => { const sa = l.s1 + l.mitreEnde.g / 2, N = l.laenge; return [[sa, yIn(ende, 0)], [Math.min(W, sa + l.mitreEnde.W), yIn(ende, N)]]; };
   const links = (ende) => laschen.filter((q) => q.ende === ende).sort((a, b) => a.s0 - b.s0)[0], rechts = (ende) => laschen.filter((q) => q.ende === ende).sort((a, b) => b.s0 - a.s0)[0];
   const u = hat("S1", "vor") ? [] : links("S1")?.mitreStart ? kerbeLinks("S1", links("S1")) : [[0, 0]], o = [];
   for (const l of laschen.filter((q) => q.ende === "S1").sort((a, b) => a.s0 - b.s0)) {

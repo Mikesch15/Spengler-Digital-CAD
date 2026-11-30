@@ -641,7 +641,7 @@ function stirnMeshes(f, ebeneRef, versatz, zw, farbe) {
     }
     if (l.mitreStart || l.mitreEnde) { // Gehrung 45° (Endzugabe am Umschlag des Profils): die Endflächen der Lasche stehen schräg – Kante z = max(0, −g/2 + Tiefe nach innen); Tiefe nach innen = −u (u > 0: über die Stirn hinaus)
       const P = geo.attributes.position;
-      for (let i = 0; i < P.count; i++) { const z = P.getZ(i), win = Math.max(0, -P.getX(i)); if (l.mitreStart && Math.abs(z) < 1e-6) P.setZ(i, Math.max(0, -l.mitreStart.g / 2 + win)); else if (l.mitreEnde && Math.abs(z - len) < 1e-6) P.setZ(i, len - Math.max(0, -l.mitreEnde.g / 2 + win)); }
+      for (let i = 0; i < P.count; i++) { const z = P.getZ(i), win = Math.max(0, -P.getX(i)); if (l.mitreStart && Math.abs(z) < 1e-6) P.setZ(i, Math.max(0, -l.mitreStart.g / 2 + Math.min(win, l.mitreStart.tiefe) * (l.mitreStart.W / l.mitreStart.tiefe))); else if (l.mitreEnde && Math.abs(z - len) < 1e-6) P.setZ(i, len - Math.max(0, -l.mitreEnde.g / 2 + Math.min(win, l.mitreEnde.tiefe) * (l.mitreEnde.W / l.mitreEnde.tiefe))); }
       P.needsUpdate = true; geo.computeVertexNormals();
     }
     if (l.quetschListe?.length) { // Quetschfalte: Lasche endet an der Ecklinie (Schnittebene durch die Ecke O, unabhängig von der Abkanthöhe)
@@ -732,7 +732,7 @@ function stirnMitreVor(f, versatz, zw) {
           if (Math.abs(P.getZ(i) - zEnde) > 1e-6) continue;
           const x = P.getX(i), y = P.getY(i); if (abstand(x, y, a, b) > t / 2 + 0.05) continue;
           const sPos = (x - (l.p1[0] + versatz[0])) * d[0] + (y - (l.p1[1] + versatz[1])) * d[1], srel = seite === "start" ? sPos + mt.g / 2 : len + mt.g / 2 - sPos;
-          if (srel > 0) P.setZ(i, zEnde + sgIn * Math.min(srel, mt.tiefe));
+          if (srel > 0) P.setZ(i, zEnde + sgIn * Math.min(srel * (mt.tiefe / mt.W), mt.tiefe));
         }
       }
     }

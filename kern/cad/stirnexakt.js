@@ -36,7 +36,7 @@ export function stirnLaschenBau({ laschen, t, ebene: E, versatz = [0, 0], zStart
     const kerben = [], schr = [];
     for (const [seite, mt] of [["start", l.mitreStart], ["ende", l.mitreEnde]]) {
       if (!mt) continue;
-      const st = seite === "start", sa = st ? -mt.g / 2 : len + mt.g / 2, e = st ? [d[0], d[1], sg] : [-d[0], -d[1], sg], pS = wp(pkt(sa)), grad = e.map((v) => v / Math.hypot(...e));
+      const st = seite === "start", sa = st ? -mt.g / 2 : len + mt.g / 2, kk = mt.tiefe / mt.W, e = st ? [d[0] * kk, d[1] * kk, sg] : [-d[0] * kk, -d[1] * kk, sg], pS = wp(pkt(sa)), grad = e.map((v) => v / Math.hypot(...e));
       schr.push({ punkt: pS, normale: wl(grad.map((v) => -v)) });   // Lasche: nur die Seite mit f ≥ 0 bleibt
       if (!mt.nb) continue;
       const nd = [mt.nb.p2[0] - mt.nb.p1[0], mt.nb.p2[1] - mt.nb.p1[1]], nl = hyp(...nd) || 1, nu = [nd[0] / nl, nd[1] / nl], nn = [-nu[1], nu[0]], h = t / 2 + 0.03;
