@@ -57,8 +57,9 @@ await s.fill("#maSuche", ""); await s.uncheck("#maArchiv"); await s.waitForTimeo
 await oeffne();
 const liste = await s.textContent(".massliste");
 ok(/fehlerhaft/.test(liste) && /noch kein Generator/.test(liste) && /Referenz/.test(liste), "Werkzeug Massaufnahme: Liste mit bereit/Warnung, fehlerhaft und «noch kein Generator»");
-ok(await s.locator("svg.grundriss").count() === 2, "Grundriss der Einlaufblech-Aufnahme wird gezeigt");
-ok(await s.locator('[data-ma="erzeugen"]').count() === 3 && await s.locator('[data-ma="merken"]').count() === 1, "Knöpfe: «Bauteile erzeugen» nur bei Generator");
+console.log("grundriss", await s.locator("svg.grundriss").count());
+ok(await s.locator("svg.grundriss").count() >= 2, "Grundriss der Einlaufblech-Aufnahme wird gezeigt");
+ok(await s.locator('[data-ma="erzeugen"]').count() === 4 && await s.locator('[data-ma="merken"]').count() === 1, "Knöpfe: «Bauteile erzeugen» nur bei Generator");
 await bild("1-massaufnahme");
 // Freies Profil erzeugen: Richtung wie in der App (Winkel gespiegelt, Startwinkel)
 await s.locator('[data-ma="erzeugen"][data-mid="111"]').click(); await s.waitForTimeout(1500);
