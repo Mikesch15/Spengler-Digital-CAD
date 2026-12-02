@@ -57,3 +57,9 @@
 
 ## Stirn-Quetschfalte exakt (29.11.2026)
 Lasche, Wand und gefaltetes Dreieck sind exakte Körper (`kern/cad/stirnexakt.js`): Die Lasche endet in der Ebene durch die Ecklinie (bei der Stirn-Quetschfalte steht sie senkrecht, cot = 0), die Wand reicht an der Ecke um `us` über die Stirn und läuft vor der Ecke in einer Rampe über die Biegezone zurück – als Prismen (Keile) vom verlängerten Körper abgezogen, BEVOR die Laschen vereinigt werden; die Falte entsteht aus der Beschreibung des Netzes (`quetschFaltMeshes`, `f._sqk`). Die Volumen stimmen mit der Netz-Summe auf 0.05–0.2 % überein (90°/120° Biegung, S1/S2, Seite nach/vor). Nicht exakt (bleibt Netz): schräge Falten (cot ≠ 0), Profile mit Gehrung oder Verjüngung/Steckende.
+
+## Phase 3c: «Mauerabdeckung» (`mauerabdeckung`)
+- Validator `mauerabdeckung` in `kern/austausch.js`, Generator `kern/generator/mauerabdeckung.js`, Tests `test/generator.test.js`, Fixture `test/daten/app-mauerabdeckung-1.json`, App-Test `massimport`.
+- Profil (Blick entlang der Laufrichtung, Schenkel «links» links): Saum · Umschlag links (135°) · Schenkel links · Deckfläche (Gefälle) · Schenkel rechts · Umschlag rechts (90°) · Saum; Biegewinkel `wL`/`wR` wie in der App-Zeichnung.
+- Stücke: Segmente, an den Schiebern (`posAbStart`) getrennt (Stoss stumpf, ohne Geometrie). Eckwinkel ≠ 0 → Gehrung (senkrechter Schnitt, Achse = Schenkel links), Innen/Aussen aus dem Grundriss (Dachseite «rechts» als Vorgabe).
+- Nicht enthalten: Zugaben der App (Boden, Schieber, Gehrung), Boden am Anfang/Ende, umlaufender Verlauf (`geschlossen`) nur als Gehrung am Schluss. Annahme zu prüfen: «links» der App = links beim Blick entlang der Laufrichtung.
