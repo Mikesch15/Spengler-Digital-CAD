@@ -13,7 +13,7 @@ const db = { proj: [{ id: 7, name: "Dach Müller", order_no: "2026-114", custome
 const ref = JSON.parse(readFileSync("test/daten/app-freies-profil-111.json", "utf8"));
 const MESS = [ref, { id: 112, project_id: 7, type: "freies_profil", title: "Defekt (1 Schenkel)", staerke_mm: "0.6", data: { schenkel: [{ laenge: 50, winkel: 0 }], segmente: [{ laenge: 1000 }] }, updated_at: "2026-11-02T08:00:00Z" },
   { id: 113, project_id: 7, type: "kamineinfassung", title: "Kamin Ost", staerke_mm: "0.7", data: { breiteVorne: 600 }, updated_at: "2026-11-03T08:00:00Z" }].map((z) => ({ ...z, project_id: 7 }));
-const eb = JSON.parse(readFileSync("test/daten/app-einlaufblech-98.json", "utf8")); MESS.push({ ...eb, id: 114, project_id: 7 }); const kon = JSON.parse(readFileSync("test/daten/app-einlaufblech-konisch-99.json", "utf8")); MESS.push({ ...kon, id: 115, project_id: 7 });
+const eb = JSON.parse(readFileSync("test/daten/app-einlaufblech-98.json", "utf8")); MESS.push({ ...eb, id: 114, project_id: 7 }); const kon = JSON.parse(readFileSync("test/daten/app-einlaufblech-konisch-99.json", "utf8")); MESS.push({ ...kon, id: 115, project_id: 7 }); const mau = JSON.parse(readFileSync("test/daten/app-mauerabdeckung-1.json", "utf8")); MESS.push({ ...mau, id: 116, project_id: 7 });
 db.proj.push({ id: 9, name: "Alt Meier", order_no: "2025-007", customer: "Meier", object: "Scheune", hinweis: null, status: "abgeschlossen", archived: true, updated_at: "2025-01-01T10:00:00+00:00" });
 const b = await chromium.launch(), s = await b.newPage({ viewport: { width: 1280, height: 800 } }), probleme = []; s.on("pageerror", (e) => probleme.push(e.message));
 await s.route("**/nfgryuzkpwjfmdlmevuy.supabase.co/**", async (r) => {
@@ -125,5 +125,12 @@ if (SHOT) {
   const hb = await s.evaluate((id) => window.sdcadTest.blatt(id), ef[0].id); await s.evaluate((h) => { document.getElementById("druck").innerHTML = h; }, hb); await s.emulateMedia({ media: "print" }); await s.setViewportSize({ width: 794, height: 1500 }); await s.waitForTimeout(500); await s.screenshot({ path: SHOT + "/7-blatt-endumschlag.png", fullPage: true }); await s.emulateMedia({ media: "screen" }); await s.setViewportSize({ width: 1280, height: 800 }); await s.evaluate(() => { document.getElementById("druck").innerHTML = ""; });
 }
 if (SHOT) { await s.evaluate((h) => { document.getElementById("druck").innerHTML = h; }, bl); await s.emulateMedia({ media: "print" }); await s.setViewportSize({ width: 794, height: 1123 }); await s.waitForTimeout(500); await s.screenshot({ path: SHOT + "/6-blaetter.png", fullPage: true }); await s.emulateMedia({ media: "screen" }); await s.setViewportSize({ width: 1280, height: 800 }); await s.evaluate(() => { document.getElementById("druck").innerHTML = ""; }); }
+// Mauerabdeckung: 4 Stücke, Gehrungen an den Ecken, alles exakt
+await s.click("#maZu").catch(() => {}); await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="116"]').click(); await s.waitForTimeout(2500);
+const mf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 116);
+ok(mf.length === 4 && mf.every((f) => f.herkunft.art === "mauerabdeckung" && f.ebeneFrei && f.zeilen.length === 7) && mf.filter((f) => f.gehrung).length === 2, "Mauerabdeckung: 4 Bauteile, 7 Schenkel, 2 mit Gehrung");
+await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
+const mg = await Promise.all(mf.map((f) => s.evaluate((i) => window.sdcadTest.genau(i), f.id)));
+ok(mg.every((g) => g?.klasse === "exact"), "Mauerabdeckung: alle Bauteile exakt (" + mg.map((g) => g?.klasse).join(",") + ")");
 ok(!probleme.length, "Keine Skriptfehler " + probleme.join("|"));
 await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Massimport: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

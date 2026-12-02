@@ -26,4 +26,13 @@ const z3 = JSON.parse(JSON.stringify(z)); z3.staerke_mm = "0.7";
 const ns = aktualisiereAusMessung(t, ausAppZeile(z3, { id: 4 }));
 ok(ns.ok && ns.geaendert && ns.staerke === 0.7, "Aktualisieren: neue Blechstärke wird erkannt und geliefert");
 ok(t.zeilen[1].winkel === -180 && t.zeilen[1].art === "umschlag", "Doppelfalz: zweiter Umschlag in Folge wechselt das Vorzeichen (sonst ungültiger Körper im exakten Kern)");
+// Mauerabdeckung: Profil aus der App-Zeichnung, Stücke aus Segmenten + Schiebern, Gehrung an Eckwinkeln
+const ma = JSON.parse(readFileSync(new URL("./daten/app-mauerabdeckung-1.json", import.meta.url))), rm = erzeuge(ausAppZeile(ma, { id: 9 }));
+ok(rm.ok && rm.teile.length === 4, "Mauerabdeckung: 4 Stücke (3 Segmente + 1 Schieber bei 2000; 3000 = Segmentgrenze)");
+ok(rm.teile.map((x) => x.laenge).join() === "2000,1000,1500,1200", "Mauerabdeckung: Längen " + rm.teile.map((x) => x.laenge).join());
+const m0 = rm.teile[1], m1 = rm.teile[2];
+ok(m0.gehrung?.start && !m0.gehrung.ende && m0.gehrung.achse === 2 && m1.gehrung?.ende && m1.gehrung.start && rm.teile[0].gehrung === null, "Mauerabdeckung: Gehrung an den Eckstücken, nicht am Schieber");
+ok(m0.zeilen.length === 7 && Math.abs(m0.zeilen.reduce((a, x) => a + x.L, 0) - 490) < 1e-9 && m0.staerke === 0.7, "Mauerabdeckung: 7 Schenkel, Abwicklung 490 mm, 0.7 mm");
+ok(m0.zeilen.map((x) => x.winkel).join() === "180,-135,-93,-87,-90,-180,0" && m0.start === 45, "Mauerabdeckung: Biegewinkel aus Profil (wL 93°, wR 87°)");
+ok(!erzeuge(ausAppZeile({ ...ma, data: { ...ma.data, profil: { ...ma.data.profil, breite: 0 } } }, { id: 9 })).ok, "Mauerabdeckung: Breite 0 → Fehler");
 console.log(fehler ? `${fehler} Fehler` : "Generator: alle Tests bestanden"); process.exit(fehler ? 1 : 0);

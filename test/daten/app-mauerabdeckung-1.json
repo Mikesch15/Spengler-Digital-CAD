@@ -1,0 +1,4 @@
+{"id":301,"project_id":9,"type":"mauerabdeckung","title":"Mauer Nord","staerke_mm":"0.7","updated_at":"2026-12-01T10:00:00Z","attachments":[],
+ "data":{"material":"alu","profil":{"breite":300,"gef":3,"hL":80,"hR":60,"umL":15,"umR":15,"saum":10,"wL":93,"wR":87,"wind":false},
+ "segments":[{"laenge":3000,"winkel":90,"bodenLinks":false,"bodenRechts":false},{"laenge":1500,"winkel":-90,"bodenLinks":false,"bodenRechts":false},{"laenge":1200,"winkel":0,"bodenLinks":false,"bodenRechts":false}],
+ "schieber":[{"posAbStart":2000},{"posAbStart":3000}],"geschlossen":false}}

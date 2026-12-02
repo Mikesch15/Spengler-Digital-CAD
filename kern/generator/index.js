@@ -1,9 +1,10 @@
 // Verteiler der Produktgeneratoren: Umschlag (kern/austausch.js) → Bauteile je Produktart.
 import { erzeuge as freiesProfil, abweichungen } from "./freiesProfil.js";
 import { erzeuge as einlaufblechGerade } from "./einlaufblechGerade.js";
+import { erzeuge as mauerabdeckung } from "./mauerabdeckung.js";
 export { abweichungen };
 
-const GEN = { freies_profil: freiesProfil, einlaufblech_gerade: einlaufblechGerade, einlaufblech_konisch: einlaufblechGerade };
+const GEN = { freies_profil: freiesProfil, einlaufblech_gerade: einlaufblechGerade, einlaufblech_konisch: einlaufblechGerade, mauerabdeckung };
 export function erzeuge(umschlag, opt = {}) {
   const g = GEN[umschlag?.art];
   return g ? g(umschlag, opt) : { ok: false, fehler: ["Kein Generator für diese Art."], warnungen: [], teile: [] };

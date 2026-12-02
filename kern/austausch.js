@@ -9,7 +9,7 @@ export const EINHEITEN = Object.freeze({ laenge: "mm", winkel: "grad", flaeche: 
 const zahl = (x) => (typeof x === "number" ? x : typeof x === "string" && /^-?\d+([.,]\d+)?$/.test(x.trim()) ? Number(x.trim().replace(",", ".")) : NaN);
 
 // Produktarten, für die das CAD einen Generator hat bzw. haben wird. Alle anderen werden importiert, aber als «noch kein Generator» markiert.
-export const GENERATOREN = Object.freeze({ freies_profil: { name: "Freies Profil", bereit: true }, einlaufblech_gerade: { name: "Einlaufblech gerade", bereit: true }, einlaufblech_konisch: { name: "Einlaufblech konisch", bereit: true } });
+export const GENERATOREN = Object.freeze({ freies_profil: { name: "Freies Profil", bereit: true }, einlaufblech_gerade: { name: "Einlaufblech gerade", bereit: true }, einlaufblech_konisch: { name: "Einlaufblech konisch", bereit: true }, mauerabdeckung: { name: "Mauerabdeckung", bereit: true } });
 
 // Zeile der App-Tabelle `measurements` (+ optional Projekt) → Austausch-Umschlag. Unverändert bleibt `messwerte` (= data).
 export function ausAppZeile(zeile, projekt = null, jetzt = new Date().toISOString()) {
@@ -104,6 +104,48 @@ function einlaufblechKonisch(u, f, w) {
   return { endzugabe_anfang_mm: ezS, endzugabe_ende_mm: ezE, schenkel: [], dicke_mm: t, winkel_grad: wi, abwicklung_mm: ab, umschlag_mm: umschlag, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length, enge_seite: m.engeSeite === "links" ? "links" : "rechts", montage: m.montage === "rechts" ? "rechts" : "links", konisch: true, mass_a_mm: st[0].a_links, mass_a_eng_mm: st[0].a_links_eng };
 }
 
+// Mauerabdeckung: Profil (Deckfläche mit Gefälle, zwei Schenkel mit Umschlag und Saum) + Verlauf aus Segmenten (Länge, Eckwinkel nach dem Segment).
+// Die App speichert die Stückliste nicht: Stücke = Segmente, an den Schiebern (Position ab Start über den ganzen Verlauf) getrennt. Eckwinkel ≠ 0 → Gehrung.
+// Zugaben für Boden, Schieber und Gehrung werden hier nicht gerechnet (Zuschnittsmass der App).
+function mauerabdeckung(u, f, w) {
+  const m = u.messwerte, p = m.profil || {}, num = (x, d = 0) => { const v = zahl(x); return Number.isFinite(v) ? v : d; };
+  const gef = num(p.gef), pr = { breite: num(p.breite), hL: num(p.hL), hR: num(p.hR), umL: num(p.umL), umR: num(p.umR), saum: num(p.saum), gef, wL: num(p.wL, 90 + gef), wR: num(p.wR, 90 - gef) };
+  if (!(pr.breite > 0)) f.push("Profil: die Gesamtbreite fehlt oder ist nicht grösser als 0.");
+  if (!(pr.hL > 0) || !(pr.hR > 0)) f.push("Profil: die Schenkelhöhen (links/rechts) fehlen oder sind nicht grösser als 0.");
+  for (const k of ["umL", "umR", "saum"]) if (pr[k] < 0) f.push(`Profil: ${k} ist negativ.`);
+  if (Math.abs(gef) > 45) f.push(`Gefälle ${gef}° ist nicht plausibel.`);
+  for (const k of ["wL", "wR"]) if (!(pr[k] > 0 && pr[k] < 180)) f.push(`Profil: Biegewinkel ${k} (${pr[k]}°) ist nicht plausibel (0°–180°).`);
+  if (Math.max(pr.breite, pr.hL, pr.hR) > 5000) f.push("Profilmasse über 5 m sind nicht plausibel.");
+  const t = u.material.staerke_mm;
+  if (t == null || !(t >= 0.2 && t <= 5)) f.push(`Blechstärke ${t ?? "fehlt"} mm fehlt oder ist nicht plausibel (0.2–5 mm).`);
+  const seg = Array.isArray(m.segments) ? m.segments.map((x, i) => {
+    const l = zahl(x?.laenge), wk = zahl(x?.winkel ?? 0) || 0;
+    if (!(l > 0) || l > 100000) f.push(`Segment ${i + 1}: Länge ${x?.laenge} mm ist nicht plausibel.`);
+    if (Math.abs(wk) >= 180) f.push(`Segment ${i + 1}: Eckwinkel ${wk}° ist nicht möglich (nur −180° … 180°, ohne die Grenzen).`);
+    return { laenge_mm: l, winkel_grad: wk };
+  }) : [];
+  if (!seg.length) f.push("Keine Segmente erfasst.");
+  if (f.length) return null;
+  const geschlossen = !!m.geschlossen, n = seg.length, total = seg.reduce((a, s) => a + s.laenge_mm, 0);
+  // Schnittstellen: Segmentgrenzen (mit Eckwinkel) + Schieber (gerader Stoss, ohne Geometrie)
+  const grenzen = [0]; let acc = 0;
+  seg.forEach((s) => { acc += s.laenge_mm; grenzen.push(acc); });
+  const ecke = (i) => (i < n - 1 || geschlossen ? seg[i].winkel_grad : 0);   // Eckwinkel an der Grenze nach Segment i
+  const sch = (Array.isArray(m.schieber) ? m.schieber : []).map((x) => zahl(x?.posAbStart)).filter((x) => x > 0.5 && x < total - 0.5);
+  const pos = [...new Set([...grenzen.slice(1, -1), ...sch].map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b);
+  const eckeBei = (p) => { const i = grenzen.findIndex((g) => Math.abs(g - p) < 0.01); return i >= 1 && i < n ? ecke(i - 1) : 0; };
+  const punkte = [0, ...pos, total], st = [];
+  for (let i = 0; i < punkte.length - 1; i++) {
+    const wk = i < punkte.length - 2 ? eckeBei(punkte[i + 1]) : (geschlossen ? ecke(n - 1) : 0);
+    const wkVor = i > 0 ? eckeBei(punkte[i]) : (geschlossen ? ecke(n - 1) : 0);
+    st.push({ laenge_mm: Math.round((punkte[i + 1] - punkte[i]) * 100) / 100, stoss_mm: 0, winkel_grad: wk, gehrung_links: wkVor !== 0, gehrung_rechts: wk !== 0 });
+  }
+  if (st.some((x) => x.gehrung_links || x.gehrung_rechts)) w.push("Gehrungen: senkrechter Schnitt durch die Ecke, Innen-/Aussenecke aus dem Grundriss. Zugaben der App (Boden, Schieber, Gehrung) sind nicht eingerechnet.");
+  if (sch.length) w.push("Schieber: gerader Stoss ohne eigene Geometrie (Stücke stossen stumpf).");
+  if (m.segments.some((x) => x?.bodenLinks || x?.bodenRechts)) w.push("Boden am Anfang/Ende wird im CAD noch nicht gebaut.");
+  return { schenkel: [], dicke_mm: t, profil: pr, stuecke: st, laengen_mm: [...new Set(st.map((x) => x.laenge_mm))], stueck: st.length, geschlossen, abwicklung_mm: pr.saum * 2 + pr.umL + pr.umR + pr.hL + pr.hR + pr.breite };
+}
+
 // Prüft einen Umschlag. Ergebnis: { ok, fehler[], warnungen[], cad } – cad nur wenn ok. Nie werfen.
 export function pruefe(u) {
   const f = [], w = [];
@@ -121,6 +163,7 @@ export function pruefe(u) {
     else if (u.art === "freies_profil") cad = freiesProfil(u, f, w);
     else if (u.art === "einlaufblech_gerade") cad = einlaufblech(u, f, w);
     else if (u.art === "einlaufblech_konisch") cad = einlaufblechKonisch(u, f, w);
+    else if (u.art === "mauerabdeckung") cad = mauerabdeckung(u, f, w);
   }
   return { ok: f.length === 0, fehler: f, warnungen: w, cad: f.length ? null : cad };
 }
