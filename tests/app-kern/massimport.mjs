@@ -129,6 +129,7 @@ if (SHOT) { await s.evaluate((h) => { document.getElementById("druck").innerHTML
 // Mauerabdeckung: 4 Stücke, Gehrungen an den Ecken, alles exakt
 await s.click("#maZu").catch(() => {}); await oeffne(); await s.locator('[data-ma="erzeugen"][data-mid="116"]').click(); await s.waitForTimeout(2500);
 const mf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 116);
+console.log("mf", mf.length, JSON.stringify(mf.map((f) => [f.herkunft?.art, f.ebeneFrei ? 1 : 0, f.zeilen?.length, f.gehrung ? 1 : 0])));
 ok(mf.length === 4 && mf.every((f) => f.herkunft.art === "mauerabdeckung" && f.ebeneFrei && f.zeilen.length === 7) && mf.filter((f) => f.gehrung).length === 2, "Mauerabdeckung: 4 Bauteile, 7 Schenkel, 2 mit Gehrung");
 await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
 const mg = await Promise.all(mf.map((f) => s.evaluate((i) => window.sdcadTest.genau(i), f.id)));
