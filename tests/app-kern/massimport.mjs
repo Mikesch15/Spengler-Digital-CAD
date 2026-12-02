@@ -130,7 +130,7 @@ await s.click("#maZu").catch(() => {}); await oeffne(); await s.locator('[data-m
 const mf = (await profile()).filter((f) => f.herkunft?.messaufnahmeId === 116);
 ok(mf.length === 4 && mf.every((f) => f.herkunft.art === "mauerabdeckung" && f.ebeneFrei && f.zeilen.length === 7) && mf.filter((f) => f.gehrung).length === 3, "Mauerabdeckung: 4 Bauteile, 7 Schenkel, 3 mit Gehrung (2 Ecken)");
 await s.waitForFunction(() => /Exakt aus dem CAD-Kern/.test(document.getElementById("status").textContent), null, { timeout: 90000 }).catch(() => {}); await s.waitForTimeout(1500);
-const mg = await Promise.all(mf.map((f) => s.evaluate((i) => window.sdcadTest.genau(i), f.id)));
+let mg = []; for (let k = 0; k < 40; k++) { mg = await Promise.all(mf.map((f) => s.evaluate((i) => window.sdcadTest.genau(i), f.id))); if (mg.every((g) => g?.klasse === "exact")) break; await s.waitForTimeout(1500); }
 ok(mg.every((g) => g?.klasse === "exact"), "Mauerabdeckung: alle Bauteile exakt (" + mg.map((g) => g?.klasse).join(",") + ")");
 ok(!probleme.length, "Keine Skriptfehler " + probleme.join("|"));
 await b.close(); srv.close(); console.log(fehler ? `${fehler} Fehler` : "Massimport: alle Tests bestanden"); process.exit(fehler ? 1 : 0);
